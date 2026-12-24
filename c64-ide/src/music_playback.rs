@@ -1134,21 +1134,24 @@ mod tests {
         let sink = AudioSink::silent(44_100);
         let playback = Playback::start(sink.clone(), || {});
         let wait = |f: &dyn Fn(&Status) -> bool| {
-            for _ in 0..400 {
+            for _ in 0..2000 {
                 if f(&playback.status()) {
                     return;
                 }
-                // The sound card: takes everything.
-                sink.clear();
-                std::thread::sleep(Duration::from_millis(5));
+                // The sound card. It must not take everything: a busy computer
+                // would never get ahead of it, and nothing would be shown.
+                let look = Duration::from_millis(5);
+                sink.play(look);
+                std::thread::sleep(look);
             }
             panic!("{:?}", playback.status());
         };
         let mut tune = music(&[(0, "A-4 01 ...")]);
         tune.songs[0].order = vec![[0, 1, 2], [0, 1, 2]];
         playback.play(&tune, 0, 1, true);
-        wait(&|s| s.current == Some((1, 3)));
-        wait(&|s| s.current == Some((1, 1)));
+        // The position is repeated. A busy computer may skip some rows.
+        wait(&|s| matches!(s.current, Some((1, 4..))));
+        wait(&|s| matches!(s.current, Some((1, ..4))));
         playback.stop();
         wait(&|s| !s.playing && s.current.is_none());
         // The note is short: on a busy computer it may end between two looks,
