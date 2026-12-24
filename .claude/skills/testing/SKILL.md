@@ -50,7 +50,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
 ```
 
-CI (`.github/workflows/ci.yml`, push on master or by hand, Linux/Windows/macOS): `cargo fmt --all --check`
+CI (`.github/workflows/ci.yml`, pull requests or by hand, Linux/Windows/macOS): `cargo fmt --all --check`
 (Linux), `cargo clippy --workspace --all-targets --locked -- -D warnings`,
 `cargo test --workspace --locked --no-fail-fast`. So before saying a change is done: fmt,
 clippy with `-D warnings`, tests. Code under `#[cfg(windows)]`/`#[cfg(target_os = "macos")]`
@@ -135,15 +135,13 @@ $S stop                           # kills IDE + Xvfb, fails if ~/.config/kernal-
   `../docs/dist` by default), `.desktop`, `metainfo.xml`; `packaging/macos/package.sh [--docs DIR]` (`.dmg`, +
   `Info.plist`, `.icns`); `packaging/windows/package.ps1 [-Docs DIR]` (`.zip`, + `.ico`, `c64-ide/build.rs` sets the
   icon/version). `packaging/make-icons.py` regenerates the icon files.
-- `.github/workflows/release.yml`: on a tag `v*`, job `version` refuses a tag other than `v` +
-  the workspace version, then builds the three packages (without `--docs`: no documentation pack inside) and
-  creates a draft GitHub release; run by hand it only keeps the artifacts. The Windows and macOS packages were never tried on real machines.
-  Version (decision 0004): `[workspace.package] version` in the root `Cargo.toml` = the NEXT
-  release; `c64-ide/build.rs` sets `KERNAL_STUDIO_COMMIT` and `KERNAL_STUDIO_RELEASE` (tag from
-  `KERNAL_STUDIO_TAG`, GitHub's `GITHUB_REF_*`, or `git describe`; the AppImage container has
-  no Git, `package.sh` passes them with `-e`); `version::text()` = `X.Y.Z` or
-  `X.Y.Z-dev+commit`. Release steps (metainfo `<release>` line, tag, publish the draft, raise
-  the version): decision 0004.
+- `.github/workflows/release.yml`: on `master`, builds the three packages (without `--docs`: no documentation
+  pack inside), then makes the tag and the GitHub release; run by hand it only keeps the artifacts.
+  Publishing a version: skill `release`. The Windows and macOS packages were never tried on real machines.
+  Version (decision 0004): `[workspace.package] version` in the root `Cargo.toml`; `c64-ide/build.rs`
+  sets `KERNAL_STUDIO_COMMIT` and `KERNAL_STUDIO_RELEASE` (tag from `KERNAL_STUDIO_TAG`, GitHub's
+  `GITHUB_REF_*`, or `git describe`; the AppImage container has no Git, `package.sh` passes them with
+  `-e`); `version::text()` = `X.Y.Z` or `X.Y.Z-dev+commit`.
 - Installed documentation packs location per OS: `config::installed_doc_dir_from`.
 - Decisions: 0003 (systems, installation, packages), 0004 (version numbers, About window), 0005 (`c64.toml`, XDG).
 

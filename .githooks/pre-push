@@ -1,0 +1,25 @@
+#!/bin/sh
+# Refuses a push to master or develop, or of a release tag (made by release.yml), and
+# code that the CI would refuse for its formatting.
+status=0
+code=
+while read -r _ local_oid remote_ref _; do
+    case "$remote_ref" in
+        refs/heads/master | refs/heads/develop)
+            echo "No push to ${remote_ref#refs/heads/}: open a pull request." >&2
+            status=1
+            ;;
+        refs/tags/v[0-9]*)
+            echo "No push of ${remote_ref#refs/tags/}: the Release workflow makes the tags." >&2
+            status=1
+            ;;
+    esac
+    case "$local_oid" in
+        *[!0]*) code=1 ;;
+    esac
+done
+[ "$status" -eq 0 ] || exit 1
+[ -z "$code" ] || cargo fmt --all --check >/dev/null || {
+    echo "The code is not formatted: run cargo fmt --all and commit." >&2
+    exit 1
+}
