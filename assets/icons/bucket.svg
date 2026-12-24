@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Fill: a paint bucket and a drop. Monochrome, tinted when painted. -->
+  <path d="M 44 14 L 78 48 L 42 84 L 10 52 Z" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 16 50 H 74 L 42 80 Z" fill="#ffffff"/>
+  <path d="M 86 58 C 94 70 98 76 98 82 A 11 11 0 0 1 76 82 C 76 76 80 70 86 58 Z" fill="#ffffff"/>
+</svg>

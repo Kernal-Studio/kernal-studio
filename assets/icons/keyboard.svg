@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- C64 keyboard pane: a keyboard, monochrome, tinted with the panel colour. -->
+  <rect x="6" y="22" width="88" height="56" rx="8.33" fill="none" stroke="#ffffff" stroke-width="9.09"/>
+  <rect x="20" y="35" width="9" height="9" rx="1.5" fill="#ffffff"/>
+  <rect x="35" y="35" width="9" height="9" rx="1.5" fill="#ffffff"/>
+  <rect x="50" y="35" width="9" height="9" rx="1.5" fill="#ffffff"/>
+  <rect x="65" y="35" width="15" height="9" rx="1.5" fill="#ffffff"/>
+  <rect x="30" y="56" width="40" height="9" rx="1.5" fill="#ffffff"/>
+</svg>

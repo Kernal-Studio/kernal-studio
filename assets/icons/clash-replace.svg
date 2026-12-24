@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Third color replacing another one: an arrow into a cell. Monochrome, tinted when painted. -->
+  <rect x="38" y="12" width="50" height="76" rx="3" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 8 50 H 64 M 48 34 L 64 50 L 48 66" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

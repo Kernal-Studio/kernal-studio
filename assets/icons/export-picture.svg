@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Export the picture: a picture and an arrow going out. Monochrome, tinted when painted. -->
+  <path d="M 44 82 H 10 V 14 H 90 V 44" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 18 74 L 38 42 L 58 74 Z" fill="#ffffff"/>
+  <circle cx="66" cy="34" r="8" fill="#ffffff"/>
+  <path d="M 60 76 H 90 M 78 62 L 92 76 L 78 90" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

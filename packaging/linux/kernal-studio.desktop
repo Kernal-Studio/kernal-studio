@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Kernal Studio
+GenericName=C64/128/16/Plus4 Development Environment
+GenericName[fr]=Environnement de développement C64/128/16/Plus4
+Comment=IDE for Commodore 64, 128, 16 and Plus/4
+Comment[fr]=IDE pour les Commodores 64, 128, 16 et Plus/4
+# install.sh replaces these two lines with the full path of the installed program.
+TryExec=kernal-studio
+Exec=kernal-studio
+Icon=kernal-studio
+Terminal=false
+Categories=Development;IDE;
+Keywords=c64;commodore;6502;6510;assembler;kickass;emulator;debugger;
+Keywords[fr]=c64;commodore;6502;6510;assembleur;kickass;émulateur;débogueur;
+StartupNotify=true
+# Same name as the window's app_id (c64-ide/src/main.rs): ties the window to the launcher.
+StartupWMClass=kernal-studio

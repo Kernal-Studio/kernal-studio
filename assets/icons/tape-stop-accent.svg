@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Datasette STOP: grey badge on the cassette corner (seen on light and
+       dark themes). -->
+  <rect x="63" y="63" width="28" height="28" rx="4" fill="#8c96a0"/>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Font (charset): a letter A. Monochrome, tinted with the file type colour. -->
+  <polyline points="14,90 50,10 86,90" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="30" y1="64" x2="70" y2="64" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/>
+</svg>

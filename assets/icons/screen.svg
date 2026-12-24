@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Screen pane: monochrome monitor, tinted with the panel colour. -->
+  <rect x="6" y="14" width="88" height="56" rx="11.11" fill="none" stroke="#ffffff" stroke-width="9.09"/>
+  <line x1="50" y1="70" x2="50" y2="86" stroke="#ffffff" stroke-width="9.09" stroke-linecap="round"/>
+  <line x1="30" y1="88" x2="70" y2="88" stroke="#ffffff" stroke-width="9.09" stroke-linecap="round"/>
+</svg>

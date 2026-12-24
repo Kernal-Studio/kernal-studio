@@ -1,0 +1,10 @@
+[package]
+name = "c64-i18n"
+description = "Translations of Kernal Studio: English source strings, French catalog"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sys-locale = "0.3"
+toml.workspace = true

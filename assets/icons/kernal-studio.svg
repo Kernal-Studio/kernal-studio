@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Kernal Studio icon: five lines of code in the colors of the badge of the monitor, on a plain square.
+     Drawn on a grid of 32 units: whole pixels at 16, 32, 48... (decision 0096).
+     After a change, run packaging/make-icons.py. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#3a34a4"/>
+  <rect x="64" y="32" width="256" height="64" fill="#e8413c"/>
+  <rect x="128" y="128" width="320" height="64" fill="#f58a2c"/>
+  <rect x="128" y="224" width="192" height="64" fill="#f4dc3c"/>
+  <rect x="128" y="320" width="256" height="64" fill="#4cc552"/>
+  <rect x="64" y="416" width="160" height="64" fill="#7db8ff"/>
+</svg>

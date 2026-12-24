@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Music (SID tune): an eighth note. Monochrome, tinted with the file type colour. -->
+  <circle cx="34" cy="74" r="19" fill="#ffffff"/>
+  <line x1="47" y1="74" x2="47" y2="10" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/>
+  <path d="M 47 10 Q 74 18 84 44" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/>
+</svg>

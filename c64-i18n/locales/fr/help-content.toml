@@ -1,0 +1,17 @@
+# French translations of the pages generated from the documentation packs (c64-docs).
+# Keys are the English source texts passed to tr!/tr_noop!; see c64-i18n/src/lib.rs.
+
+# generated.rs (instruction pages)
+"+1 if a page is crossed" = "+1 si page franchie"
+"+1 if taken, +2 if a page is crossed" = "+1 si prise, +2 si page franchie"
+"Operation: " = "Opération : "
+"Flags: " = "Drapeaux : "
+"Other names: " = "Autres noms : "
+"Unstable illegal opcode: use only in the documented cases." = "Opcode illégal instable : à utiliser uniquement dans les cas documentés."
+"Illegal opcode: not documented by MOS, but reliable on every C64." = "Opcode illégal : non documenté par MOS, mais fiable sur tous les C64."
+"{mode} (illegal)" = "{mode} (illégal)"
+"Notes" = "Remarques"
+"Instruction" = "Instruction"
+"Description" = "Description"
+"All instructions" = "Toutes les instructions"
+"Meaning" = "Signification"

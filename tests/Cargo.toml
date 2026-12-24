@@ -1,0 +1,15 @@
+[package]
+name = "c64-tests"
+description = "Integration tests (Dormann, ...)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+c64-core.workspace = true
+c64-debug.workspace = true
+c64-toolchain.workspace = true
+serde.workspace = true
+toml.workspace = true
+png = "0.18"

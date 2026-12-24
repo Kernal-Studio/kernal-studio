@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Erase: an eraser. Monochrome, tinted when painted. -->
+  <path d="M 36 82 L 12 58 L 56 14 L 86 44 L 48 82 Z" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 34 36 L 64 66 L 48 82 H 36 L 12 58 Z" fill="#ffffff"/>
+  <path d="M 36 88 H 88" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Remove: a dustbin. Monochrome, tinted when painted. -->
+  <path d="M 12 26 H 88 M 36 24 V 11 H 64 V 24 M 22 28 L 28 89 H 72 L 78 28" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 42 44 V 72 M 58 44 V 72" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

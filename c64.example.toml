@@ -1,0 +1,151 @@
+# Copy this file to ~/.config/kernal-studio/c64.toml (or to c64.toml at the repository root,
+# not versioned) and adjust the paths. The tests read the one at the repository root.
+
+[roms]
+kernal = "/path/to/kernal-901227-03.bin"   # 8 KB
+basic = "/path/to/basic-901226-01.bin"     # 8 KB
+chargen = "/path/to/chargen-901225-01.bin" # 4 KB
+# Optional: the 1541 disk drive (device 8).
+# drive1541 = "/path/to/dos1541ii-251968-03.bin" # 16 KB
+# Optional: the C128 mode, for the projects that choose the C128 (decision 0021).
+# c128_kernal = "/path/to/kernal-318020-05.bin"     # 16 KB
+# c128_basic_lo = "/path/to/basiclo-318018-04.bin"  # 16 KB
+# c128_basic_hi = "/path/to/basichi-318019-04.bin"  # 16 KB
+# c128_chargen = "/path/to/chargen-390059-01.bin"   # 8 KB
+# Optional: the C16 and Plus/4, for the projects that choose them (decision 0022).
+# plus4_kernal = "/path/to/kernal-318004-05.bin"       # 16 KB, PAL
+# plus4_kernal_ntsc = "/path/to/kernal-318005-05.bin"  # 16 KB, optional
+# plus4_basic = "/path/to/basic-318006-01.bin"         # 16 KB
+# plus4_function_lo = "/path/to/3plus1-317053-01.bin"  # 16 KB, optional
+# plus4_function_hi = "/path/to/3plus1-317054-01.bin"  # 16 KB, optional
+# dos1551 = "/path/to/dos1551-318008-01.bin"  # 16 KB, optional: the 1551 parallel drive
+
+# Only for the projects that choose KickAss in Project ▸ Project settings.
+[kickass]
+jar = "/path/to/KickAss.jar"       # reference version: 5.25
+# java = "/usr/bin/java"           # optional: java from the PATH by default
+
+# Files used by the tests. Settings ▸ VICE and tests can download them from
+# https://github.com/Kernal-Studio/test-resources and set these paths.
+[tests]
+# Binary of Klaus Dormann's 6502 functional test (64 KB image).
+dormann = "/path/to/6502_functional_test.bin"
+
+# Capture of the boot screen taken with VICE (x64sc), for the pixel-by-pixel test.
+# Command: see docs/decisions/0012-comparison-with-vice.md (PAL, normal borders
+# 384 × 272, capture after READY., any palette).
+vice_boot_screen = "/path/to/vice-boot.png"
+
+# VICE (x64sc) and the folder of its captures of the VIC-II test programs
+# (tests/fixtures/asm/vic). Captures: cargo run -p c64-tests --bin vice_captures
+vice = "/usr/bin/x64sc"
+vice_references = "/path/to/references/vic"
+
+# VICE's 1541 test programs on G64 and D64 images (vice-drive/ of the test
+# resources): protection, track scanner, track skew, rotation speed.
+vice_drive = "/path/to/test-resources/vice-drive"
+# VICE's cartridge test programs (vice-carts/ of the test resources):
+# EasyFlash, Action Replay.
+vice_carts = "/path/to/test-resources/vice-carts"
+
+# Editor: tab width, in spaces (4 by default). Tab inserts spaces up to the next
+# multiple of this width; also adjustable in File ▸ Settings.
+# Font of the code (a fixed-width font of the system; built-in one by default) and its size
+# (8 to 40, 14 by default).
+# [editor]
+# tab_width = 4
+# font = "DejaVu Sans Mono"
+# font_size = 14
+
+# Documentation pages: font of the text and its size (13 by default); their code has the
+# font of the editor. Also adjustable in File ▸ Settings ▸ Tools ▸ Documentation.
+# [docs]
+# font = "DejaVu Serif"
+# font_size = 13
+
+# Emulated machine: default video standard, "pal" (default) or "ntsc". Used without a
+# project and by the projects that do not choose one (Project ▸ Project settings);
+# also adjustable in File ▸ Settings ▸ Emulator ▸ Machine.
+# [emulator]
+# video = "ntsc"
+# Default SID model, "6581" (default) or "8580"; a project can choose its own too. Also
+# changed by Emulator ▸ SID and File ▸ Settings ▸ Emulator ▸ Machine.
+# sid_model = "8580"
+# Generation of the VIC-II: "old" (default: 6569 PAL, 6567R8 NTSC) or "new"
+# (8565/8562 of the C64C, with grey dots where a color register is written). Kept
+# for the person, whatever the project; changed by Emulator ▸ VIC-II.
+# vic_model = "new"
+# Emulator sound muted (Emulator ▸ Sound muted), and master volume of the IDE in percent
+# (Emulator ▸ Volume, emulator and music editor, default 100).
+# muted = true
+# volume = 80
+
+# Joysticks: input of each port and PC keys (egui names: ArrowUp, W,
+# ControlRight, Space…). Adjustable in the IDE (Joystick panel, File ▸ Settings).
+# [joystick]
+# What drives each joystick: "keys", "gamepad1", "gamepad2" or "none" (on-screen only).
+# port1_input = "gamepad1"
+# port2_input = "keys"
+# up = "ArrowUp"
+# down = "ArrowDown"
+# left = "ArrowLeft"
+# right = "ArrowRight"
+# fire = "ControlRight"
+# fire2 = "ShiftRight"   # second button
+# PC gamepads: controls of each action (easier to set in File ▸ Settings).
+# gamepad_up = ["DPadUp", "LeftStickUp"]
+# gamepad_down = ["DPadDown", "LeftStickDown"]
+# gamepad_left = ["DPadLeft", "LeftStickLeft"]
+# gamepad_right = ["DPadRight", "LeftStickRight"]
+# gamepad_fire = ["South", "West", "North", "LeftShoulder", "RightShoulder", "LeftTrigger", "RightTrigger"]
+# gamepad_fire2 = ["East"]
+# The ports below are those of the projects without a .c64/joystick.toml (written by the
+# Joystick panel while a project is open).
+# Devices on the control ports: "joystick" (default), "mouse" (1351, driven by
+# the PC mouse over the C64 screen), "paddles" (paddle 1 follows the PC mouse),
+# "lightpen" (port 1 only: the PC mouse over the screen is the pen) or "none".
+# port1_device = "joystick"
+# port2_device = "joystick"
+# Autofire of the joystick on each port: fire held repeats, autofire_rate shots
+# a second (2-20, the same for both).
+# port1_autofire = false
+# port2_autofire = false
+# autofire_rate = 10
+# Second fire button of the joystick on each port, read by some games on POTX.
+# port1_second_button = false
+# port2_second_button = false
+
+# C64 keyboard (File ▸ Settings ▸ Emulator ▸ Keyboard). mode: absent = by character
+# (typed punctuation gets the SHIFT the C64 needs), "positional" = every PC key is the C64
+# key at the same place on a US keyboard, the PC SHIFT is the C64 SHIFT.
+# [keyboard]
+# mode = "positional"
+# PC keys chosen for C64 keys, by their place (egui key names = C64Key names); they come
+# before every other rule, in both modes.
+# [keyboard.keys]
+# F9 = "Pound"
+# F7 = "UpArrow"
+
+# Written by the IDE: color theme of the code editor (File ▸ Settings ▸ Appearance ▸
+# Editor theme). One key per color as "#rrggbb"; a missing key takes the color of
+# the dark theme. Themes saved under a name go to ~/.config/kernal-studio/themes/editor/
+# (same keys; such a file can be imported in the Settings).
+# [editor_theme]
+# name = "My theme"
+# background = "#13121c"
+
+# Interface language, "en" or "fr" (absent = system language; File ▸ Settings ▸ Language).
+# Also written by the IDE: recently opened projects, most recent first (reopened at startup).
+# [ide]
+# language = "fr"
+# memory_zones = false   # hide the documented zones in the Memory panel (shown by default)
+# memory_text = "petscii" # text column of the Memory panel: "screen" (default), "petscii", "ascii"
+# appearance = "light"   # interface palette, "dark" (default) or "light"
+# accent = "#5a52e8"     # colour of what is active (menus, tab, selection); File ▸ Settings ▸ Appearance ▸ Interface
+# system_title_bar = true # title bar of the system above the menus (default: title bar of the IDE)
+# hamburger_menu = true   # menus inside the hamburger button of the title bar of the IDE (default: no such button, plain menus)
+# recent_projects = ["/path/to/MyGame"]
+# Toolbar groups (File ▸ Settings ▸ Appearance ▸ Toolbar): the hidden ones among those
+# shown by default, the shown ones among those hidden by default ("video").
+# toolbar_hidden = ["datasette"]
+# toolbar_shown = ["video"]

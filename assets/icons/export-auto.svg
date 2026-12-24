@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Export on save: a floppy disk and an arrow going out. Monochrome, tinted when painted. -->
+  <path d="M 44 88 H 12 V 12 H 68 L 84 28 V 44" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="30" y="14" width="30" height="22" fill="#ffffff"/>
+  <path d="M 50 72 H 88 M 74 56 L 90 72 L 74 88" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

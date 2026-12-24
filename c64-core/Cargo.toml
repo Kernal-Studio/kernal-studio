@@ -1,0 +1,11 @@
+[package]
+name = "c64-core"
+description = "Commodore 64 emulation core: 6510 CPU, memory and banking"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+c64-i18n.workspace = true
+serde.workspace = true
+postcard = { version = "1", default-features = false, features = ["use-std"] }

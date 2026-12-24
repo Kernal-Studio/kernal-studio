@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Home of a manual. Monochrome, tinted when painted. -->
+  <path d="M 10 48 L 50 12 L 90 48 M 22 38 V 88 H 78 V 38" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="41" y="60" width="18" height="28" fill="#ffffff"/>
+</svg>

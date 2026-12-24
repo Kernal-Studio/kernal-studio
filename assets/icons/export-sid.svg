@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Export as .sid: a note and an arrow going out. Monochrome, tinted when painted. -->
+  <circle cx="24" cy="78" r="12" fill="#ffffff"/>
+  <path d="M 32 76 V 14 L 62 8 V 22" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 52 66 H 90 M 76 50 L 92 66 L 76 82" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

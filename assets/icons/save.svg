@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Save: monochrome floppy disk, tinted blue. -->
+  <g>
+  <polygon points="8,8 76,8 92,24 92,92 8,92" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <polygon points="26,8 66,8 66,34 26,34" fill="#ffffff"/>
+  <polygon points="24,56 76,56 76,92 24,92" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

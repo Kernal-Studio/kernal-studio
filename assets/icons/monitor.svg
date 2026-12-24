@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Picture of the About window: a square 1980s Commodore-style monitor showing the C64 prompt.
+     The letters are drawn as paths (C64 character set): the IDE renders SVG without fonts. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="case" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#efe6d0"/><stop offset="0.75" stop-color="#d8ccb1"/><stop offset="1" stop-color="#b9ab8d"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffaf0"/><stop offset="0.5" stop-color="#c3b699"/><stop offset="1" stop-color="#85795f"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2725"/><stop offset="1" stop-color="#443f3b"/>
+    </linearGradient>
+    <radialGradient id="paper" cx="0.45" cy="0.4" r="0.8">
+      <stop offset="0" stop-color="#3f4ad0"/><stop offset="1" stop-color="#2a2fa0"/>
+    </radialGradient>
+    <radialGradient id="shade" gradientUnits="userSpaceOnUse" cx="256" cy="218" r="215">
+      <stop offset="0.6" stop-color="#08051c" stop-opacity="0"/><stop offset="1" stop-color="#08051c" stop-opacity="0.55"/>
+    </radialGradient>
+    <linearGradient id="shine" gradientUnits="userSpaceOnUse" x1="300" y1="86" x2="372" y2="270">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.5"/><stop offset="1" stop-color="#fff" stop-opacity="0.03"/>
+    </linearGradient>
+    <!-- Reflections fade away from the glass. -->
+    <linearGradient id="up" gradientUnits="userSpaceOnUse" x1="0" y1="92" x2="0" y2="58"><stop offset="0" stop-color="#fff" stop-opacity="0.75"/><stop offset="1" stop-color="#fff" stop-opacity="0.08"/></linearGradient>
+    <linearGradient id="down" gradientUnits="userSpaceOnUse" x1="0" y1="344" x2="0" y2="378"><stop offset="0" stop-color="#fff" stop-opacity="0.9"/><stop offset="1" stop-color="#fff" stop-opacity="0.15"/></linearGradient>
+    <linearGradient id="left" gradientUnits="userSpaceOnUse" x1="96" y1="0" x2="56" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0.8"/><stop offset="1" stop-color="#fff" stop-opacity="0.08"/></linearGradient>
+    <linearGradient id="right" gradientUnits="userSpaceOnUse" x1="416" y1="0" x2="456" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0.8"/><stop offset="1" stop-color="#fff" stop-opacity="0.08"/></linearGradient>
+    <mask id="fade-top" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="url(#up)"/></mask>
+    <mask id="fade-bottom" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="url(#down)"/></mask>
+    <mask id="fade-left" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="url(#left)"/></mask>
+    <mask id="fade-right" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="url(#right)"/></mask>
+    <!-- The four sloping sides of the dark surround. -->
+    <clipPath id="wall-top"><path d="M62 62L104 100H408L450 62L440 58H72Z"/></clipPath>
+    <clipPath id="wall-bottom"><path d="M62 374L104 336H408L450 374L440 378H72Z"/></clipPath>
+    <clipPath id="wall-left"><path d="M62 62L104 100V336L62 374L56 360V76Z"/></clipPath>
+    <clipPath id="wall-right"><path d="M450 62L408 100V336L450 374L456 360V76Z"/></clipPath>
+    <clipPath id="glass"><path d="M112 92Q256 84 400 92Q415 93 416 108Q423 218 416 328Q415 343 400 344Q256 352 112 344Q97 343 96 328Q89 218 96 108Q97 93 112 92Z"/></clipPath>
+    <filter id="soft" filterUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><feGaussianBlur stdDeviation="2.2"/></filter>
+    <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><feGaussianBlur stdDeviation="5"/></filter>
+    <path id="ready" d="M127.5 122h27.5v5.5h-27.5zM127.5 127.5h11v5.5h-11zM149.5 127.5h11v5.5h-11zM127.5 133h11v5.5h-11zM149.5 133h11v5.5h-11zM127.5 138.5h27.5v5.5h-27.5zM127.5 144h22v5.5h-22zM127.5 149.5h11v5.5h-11zM144 149.5h11v5.5h-11zM127.5 155h11v5.5h-11zM149.5 155h11v5.5h-11zM171.5 122h33v5.5h-33zM171.5 127.5h11v5.5h-11zM171.5 133h11v5.5h-11zM171.5 138.5h22v5.5h-22zM171.5 144h11v5.5h-11zM171.5 149.5h11v5.5h-11zM171.5 155h33v5.5h-33zM226.5 122h11v5.5h-11zM221 127.5h22v5.5h-22zM215.5 133h11v5.5h-11zM237.5 133h11v5.5h-11zM215.5 138.5h33v5.5h-33zM215.5 144h11v5.5h-11zM237.5 144h11v5.5h-11zM215.5 149.5h11v5.5h-11zM237.5 149.5h11v5.5h-11zM215.5 155h11v5.5h-11zM237.5 155h11v5.5h-11zM259.5 122h22v5.5h-22zM259.5 127.5h11v5.5h-11zM276 127.5h11v5.5h-11zM259.5 133h11v5.5h-11zM281.5 133h11v5.5h-11zM259.5 138.5h11v5.5h-11zM281.5 138.5h11v5.5h-11zM259.5 144h11v5.5h-11zM281.5 144h11v5.5h-11zM259.5 149.5h11v5.5h-11zM276 149.5h11v5.5h-11zM259.5 155h22v5.5h-22zM303.5 122h11v5.5h-11zM325.5 122h11v5.5h-11zM303.5 127.5h11v5.5h-11zM325.5 127.5h11v5.5h-11zM303.5 133h11v5.5h-11zM325.5 133h11v5.5h-11zM309 138.5h22v5.5h-22zM314.5 144h11v5.5h-11zM314.5 149.5h11v5.5h-11zM314.5 155h11v5.5h-11zM358.5 149.5h11v5.5h-11zM358.5 155h11v5.5h-11zM122 177h44v44h-44z"/>
+    <g id="picture">
+      <rect x="86" y="82" width="340" height="272" fill="#7a86ea"/>
+      <rect x="112" y="108" width="288" height="220" fill="url(#paper)"/>
+      <use xlink:href="#ready" fill="#a9b4ff"/>
+    </g>
+  </defs>
+
+  <!-- Case -->
+  <path d="M76 462h70v18a6 6 0 0 1-6 6H82a6 6 0 0 1-6-6zM366 462h70v18a6 6 0 0 1-6 6h-58a6 6 0 0 1-6-6z" fill="#38332c"/>
+  <rect x="23" y="27" width="466" height="444" rx="14" fill="url(#case)" stroke="url(#edge)" stroke-width="6"/>
+
+  <!-- Dark surround, with the picture mirrored in its sides -->
+  <rect x="52" y="54" width="408" height="328" rx="12" fill="#a39677"/>
+  <rect x="56" y="58" width="400" height="320" rx="8" fill="#17151a"/>
+  <g>
+    <g clip-path="url(#wall-top)"><g mask="url(#fade-top)"><g filter="url(#soft)"><use xlink:href="#picture" transform="translate(-25.6 138) scale(1.1 -0.5)"/></g></g></g>
+    <g clip-path="url(#wall-bottom)"><g mask="url(#fade-bottom)"><g filter="url(#soft)"><use xlink:href="#picture" transform="translate(-25.6 516) scale(1.1 -0.5)"/></g></g></g>
+    <g clip-path="url(#wall-left)"><g mask="url(#fade-left)"><g filter="url(#soft)"><use xlink:href="#picture" transform="translate(144 -21.8) scale(-0.5 1.1)"/></g></g></g>
+    <g clip-path="url(#wall-right)"><g mask="url(#fade-right)"><g filter="url(#soft)"><use xlink:href="#picture" transform="translate(624 -21.8) scale(-0.5 1.1)"/></g></g></g>
+  </g>
+  <path d="M61 63L98 95M451 63L414 95M61 373L98 341M451 373L414 341" stroke="#000" stroke-opacity="0.45" stroke-width="2.5" fill="none"/>
+
+  <!-- Screen -->
+  <path d="M112 92Q256 84 400 92Q415 93 416 108Q423 218 416 328Q415 343 400 344Q256 352 112 344Q97 343 96 328Q89 218 96 108Q97 93 112 92Z" fill="#0a0812" stroke="#0a0812" stroke-width="7"/>
+  <g clip-path="url(#glass)">
+    <use xlink:href="#picture"/>
+    <use xlink:href="#ready" fill="#9aa8ff" opacity="0.7" filter="url(#glow)"/>
+    <use xlink:href="#ready" fill="#cdd5ff"/>
+    <rect x="80" y="76" width="352" height="284" fill="url(#shade)"/>
+    <path d="M262 80H430V262Q396 178 262 80Z" fill="url(#shine)"/>
+  </g>
+
+  <!-- Control strip -->
+  <rect x="52" y="402" width="408" height="46" rx="8" fill="url(#panel)" stroke="#9d9072" stroke-width="3"/>
+  <g>
+    <path d="M70 415h12v20H70z" fill="#e8413c"/><path d="M82 415h12v20H82z" fill="#f58a2c"/><path d="M94 415h12v20H94z" fill="#f4dc3c"/><path d="M106 415h12v20h-12z" fill="#4cc552"/><path d="M118 415h12v20h-12z" fill="#4a86f0"/>
+  </g>
+  <g fill="#17151a" stroke="#6b645c" stroke-width="2.5">
+    <circle cx="262" cy="425" r="10"/><circle cx="296" cy="425" r="10"/><circle cx="330" cy="425" r="10"/>
+  </g>
+  <path d="M262 417v7M296 417v7M330 417v7" stroke="#d8ccb1" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="372" cy="425" r="6" fill="#ff4a3d"/>
+  <rect x="396" y="413" width="46" height="24" rx="4" fill="#d8ccb1" stroke="#17151a" stroke-width="2.5"/>
+</svg>

@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Cross: close, remove, error. Monochrome, tinted when painted. -->
+  <path d="M 24 24 L 76 76 M 76 24 L 24 76" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

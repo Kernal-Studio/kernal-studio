@@ -1,0 +1,9 @@
+[package]
+name = "c64-debug"
+description = "Debugging tools without a user interface: disassembler, expressions, watches"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+c64-i18n.workspace = true

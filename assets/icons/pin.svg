@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Pin: dock a floating panel back. Monochrome, tinted with the text colour. -->
+  <g transform="rotate(45 50 50)">
+    <rect x="33" y="10" width="34" height="11" rx="3" fill="#ffffff"/>
+    <path d="M 39 21 H 61 L 63 46 L 74 56 H 26 L 37 46 Z" fill="#ffffff"/>
+    <path d="M 50 56 V 90" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
+  </g>
+</svg>

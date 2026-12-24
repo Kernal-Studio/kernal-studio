@@ -1,0 +1,11 @@
+/target
+c64.toml
+*.prg
+*.sym
+*.jar
+*.rom
+*.bin
+# Measured SID tables, built into c64-core (decision 0010).
+!/c64-core/src/sid_waves/*.bin
+/tests/dorman_tests/
+/tests/references/

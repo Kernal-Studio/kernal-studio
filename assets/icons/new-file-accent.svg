@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- New file: the green plus keeps its colour. -->
+  <line x1="78" y1="60" x2="78" y2="100" stroke="#4cb85a" stroke-width="12"/>
+  <line x1="58" y1="80" x2="98" y2="80" stroke="#4cb85a" stroke-width="12"/>
+</svg>

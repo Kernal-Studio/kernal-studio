@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Mirror left and right: two triangles on both sides of an axis. Monochrome, tinted when painted. -->
+  <path d="M 50 8 V 20 M 50 38 V 62 M 50 80 V 92" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 36 22 V 78 H 6 Z" fill="#ffffff"/>
+  <path d="M 68 32 V 74 H 88 Z" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

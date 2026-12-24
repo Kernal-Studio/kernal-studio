@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Pause: monochrome, tinted amber. -->
+  <rect x="20" y="15" width="20" height="70" rx="8.33" fill="#ffffff"/>
+  <rect x="60" y="15" width="20" height="70" rx="8.33" fill="#ffffff"/>
+</svg>

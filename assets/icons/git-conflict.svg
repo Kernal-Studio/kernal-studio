@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Git: conflict, monochrome, tinted with the colour of the Git state. -->
+  <line x1="50" y1="10" x2="50" y2="62" stroke="#ffffff" stroke-width="16.67" stroke-linecap="round"/>
+  <circle cx="50" cy="86" r="11.67" fill="#ffffff"/>
+</svg>

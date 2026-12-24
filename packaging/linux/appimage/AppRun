@@ -1,0 +1,33 @@
+#!/bin/sh
+# Entry point of the AppImage: starts the program, with the fallback libraries
+# the system lacks. Those of the system come first: they match its drivers,
+# its sound server and its desktop.
+here=$(dirname -- "$(readlink -f -- "$0")")
+
+case "$(uname -m)" in
+    x86_64) abi=x86-64 ;;
+    aarch64) abi=AArch64 ;;
+esac
+# Often outside the PATH of a user. Without it, all the fallback libraries are used.
+known=$(PATH="$PATH:/sbin:/usr/sbin" ldconfig -p 2>/dev/null | grep -F "$abi")
+
+fallback=
+for dir in "$here"/usr/lib/fallback/*; do
+    for lib in "$dir"/*; do
+        case "$known" in
+            *"${lib##*/} ("*) ;;
+            *)
+                fallback="$fallback${fallback:+:}$dir"
+                break
+                ;;
+        esac
+    done
+done
+# Also seen by the programs started from the IDE (Java, Git), harmlessly: only
+# libraries missing from the system are there.
+if [ -n "$fallback" ]; then
+    LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$fallback"
+    export LD_LIBRARY_PATH
+fi
+
+exec "$here/usr/bin/kernal-studio" "$@"

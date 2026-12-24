@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Save the cartridge as a CRT: blue arrow down into a tray. -->
+  <path d="M 77 58 L 77 80" stroke="#5098e8" stroke-width="8" stroke-linecap="round"/>
+  <polygon points="64,74 90,74 77,88" fill="#5098e8" stroke="#5098e8" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M 60 84 L 60 94 L 94 94 L 94 84" fill="none" stroke="#5098e8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

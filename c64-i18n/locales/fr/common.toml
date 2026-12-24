@@ -1,0 +1,19 @@
+# French translations shared by several parts of Kernal Studio.
+# Keys are the English source texts passed to tr!; see c64-i18n/src/lib.rs.
+
+# Settings: language page
+"Language" = "Langue"
+"language english french translation locale" = "langue anglais français traduction english french"
+"Interface language" = "Langue de l'interface"
+"System language ({language})" = "Langue du système ({language})"
+
+# calc.rs, basic/inspect.rs
+"division by zero" = "division par zéro"
+
+# Buttons shared by several windows
+"Add" = "Ajouter"
+"not a CRT cartridge file" = "ce n'est pas un fichier de cartouche CRT"
+
+# Video standard (decision 0011)
+"Machine" = "Machine"
+"Text" = "Texte"

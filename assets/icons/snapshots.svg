@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Snapshots pane: a camera, monochrome, tinted with the panel colour. -->
+  <path d="M10 32 H30 L37 21 H63 L70 32 H90 V80 H10 Z" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+  <circle cx="50" cy="55" r="14" fill="none" stroke="#ffffff" stroke-width="9"/>
+</svg>

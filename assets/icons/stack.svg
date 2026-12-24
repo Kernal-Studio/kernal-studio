@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Stack pane: monochrome stack frames, tinted with the panel colour. -->
+  <rect x="14" y="14" width="72" height="18" rx="8.33" fill="none" stroke="#ffffff" stroke-width="9.09"/>
+  <rect x="14" y="40" width="72" height="18" rx="8.33" fill="none" stroke="#ffffff" stroke-width="9.09"/>
+  <rect x="14" y="66" width="72" height="18" rx="8.33" fill="none" stroke="#ffffff" stroke-width="9.09"/>
+</svg>

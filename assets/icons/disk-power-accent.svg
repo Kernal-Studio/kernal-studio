@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Drive 8 power: green power symbol. -->
+  <path d="M 67 66 A 15 15 0 1 0 87 66" fill="none" stroke="#4cb860" stroke-width="7" stroke-linecap="round"/>
+  <path d="M 77 58 L 77 76" stroke="#4cb860" stroke-width="7" stroke-linecap="round"/>
+</svg>

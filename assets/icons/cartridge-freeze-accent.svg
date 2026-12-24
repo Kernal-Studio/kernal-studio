@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Freeze button of the cartridge: light blue snowflake badge. -->
+  <g stroke="#60c0f0" stroke-width="6" stroke-linecap="round">
+    <path d="M 77 56 V 96 M 59.7 66 L 94.3 86 M 59.7 86 L 94.3 66"/>
+  </g>
+</svg>

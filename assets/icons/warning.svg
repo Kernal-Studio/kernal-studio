@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Warning: exclamation mark in a triangle. Monochrome, tinted when painted. -->
+  <path d="M 50 12 L 93 86 L 7 86 Z" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round"/>
+  <line x1="50" y1="38" x2="50" y2="58" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="50" cy="72" r="6" fill="#ffffff"/>
+</svg>

@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Sprite sheet: a pixel creature. Monochrome, tinted with the file type colour. -->
+  <path fill="#ffffff" d="M 26 6 H 74 V 22 H 90 V 74 H 74 V 94 H 58 V 74 H 42 V 94 H 26 V 74 H 10 V 22 H 26 Z M 26 38 V 54 H 42 V 38 Z M 58 38 V 54 H 74 V 38 Z"/>
+</svg>

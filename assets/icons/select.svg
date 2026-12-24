@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Select an area: a dashed frame. Monochrome, tinted when painted. -->
+  <path d="M 12 30 V 12 H 30 M 70 12 H 88 V 30 M 88 70 V 88 H 70 M 30 88 H 12 V 70 M 44 12 H 56 M 44 88 H 56 M 12 44 V 56 M 88 44 V 56" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

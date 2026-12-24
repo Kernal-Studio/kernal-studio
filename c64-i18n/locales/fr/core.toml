@@ -1,0 +1,76 @@
+# French translations of the emulation core (c64-core).
+# Keys are the English source texts passed to tr!; see c64-i18n/src/lib.rs.
+
+# c64.rs
+"Keyboard buffer full: {max} characters at most" = "Tampon clavier plein : {max} caractères au plus"
+
+# memory.rs
+"I/O" = "E/S"
+"Unmapped" = "Non câblé"
+"{name} ROM: wrong size ({actual} bytes, {expected} expected)" = "ROM {name} : taille incorrecte ({actual} octets, {expected} attendus)"
+
+# image.rs
+"Damaged or protected file: no sector {track}/{sector}." = "Fichier endommagé ou protégé : pas de secteur {track}/{sector}."
+"Damaged or protected file: its sectors form a loop." = "Fichier endommagé ou protégé : ses secteurs forment une boucle."
+"Not a D64 disk image: unexpected size ({len} bytes)." = "Pas une image de disquette D64 : taille inattendue ({len} octets)."
+"Truncated G64 disk image." = "Image de disquette G64 tronquée."
+"Not a G64 disk image." = "Pas une image de disquette G64."
+"G64 version {version} is not supported (only version 0)." = "Version {version} de G64 non prise en charge (seulement la version 0)."
+"G64 disk image with {count} half-tracks (at most {max})." = "Image de disquette G64 de {count} demi-pistes (au plus {max})."
+"Track {track} of the G64 image changes speed inside the track: not supported." = "La piste {track} de l'image G64 change de vitesse en cours de piste : non pris en charge."
+"Unreadable disk directory." = "Répertoire de la disquette illisible."
+"Not a T64 tape archive." = "Pas une archive de cassette T64."
+"The data of this program is missing from the archive." = "Les données de ce programme manquent dans l'archive."
+
+# prg.rs
+"PRG file too short." = "Fichier PRG trop court."
+"The PRG goes past the end of memory ({addr} + {len} bytes)." = "Le PRG dépasse la fin de la mémoire ({addr} + {len} octets)."
+
+# snapshot.rs
+"not a Kernal Studio snapshot" = "ce n'est pas un instantané Kernal Studio"
+"truncated snapshot" = "instantané tronqué"
+"the snapshot uses a 1541 drive, whose ROM is not configured" = "l'instantané utilise un lecteur 1541, dont la ROM n'est pas configurée"
+"unsupported snapshot version: {version} (expected: {expected})" = "version d'instantané non prise en charge : {version} (attendue : {expected})"
+"unreadable snapshot: {error}" = "instantané illisible : {error}"
+"{name} ROM differs from the one in the snapshot" = "ROM {name} différente de celle de l'instantané"
+
+# tape.rs
+"Not a TAP tape image." = "Ce n'est pas une image de cassette TAP."
+"TAP version {version} is not supported." = "La version {version} du format TAP n'est pas prise en charge."
+"the snapshot was taken with a cartridge, and none is plugged in" = "l'instantané a été pris avec une cartouche, et aucune n'est branchée"
+"the machine was switched to PAL, the standard of the snapshot" = "la machine a été passée en PAL, le standard de l'instantané"
+"the machine was changed to {machine}, the machine of the snapshot" = "la machine a été changée en {machine}, celle de l'instantané"
+"the snapshot was taken on a C16 or Plus/4, whose ROMs are missing: {roms}" = "l'instantané a été pris sur un C16 ou un Plus/4, dont les ROM manquent : {roms}"
+"ROMs of the {machine} missing: {roms}. They are set in File ▸ Settings ▸ Emulator ▸ C16 and Plus/4 ROMs." = "ROM du {machine} manquantes : {roms}. Elles se définissent dans Fichier ▸ Paramètres ▸ Émulateur ▸ ROM du C16 et du Plus/4."
+"ROMs of the C128 missing: {roms}. They are set in File ▸ Settings ▸ Emulator ▸ C128 ROMs." = "ROM du C128 manquantes : {roms}. Elles se définissent dans Fichier ▸ Paramètres ▸ Émulateur ▸ ROM du C128."
+"the machine was switched to NTSC, the standard of the snapshot" = "la machine a été passée en NTSC, le standard de l'instantané"
+"the VIC-II was changed to {chip}, the model of the snapshot" = "le VIC-II a été changé en {chip}, le modèle de l'instantané"
+"a cartridge is plugged in, the snapshot was taken without one" = "une cartouche est branchée, l'instantané a été pris sans"
+
+# cartridge.rs
+"CHIP packet expected at offset {offset}" = "paquet CHIP attendu à la position {offset}"
+"truncated CRT file" = "fichier CRT tronqué"
+"cartridge bank {bank} out of range" = "banque de cartouche {bank} hors limites"
+"cartridge type {id} is not supported (supported types: generic, Action Replay, Simons' BASIC, Ocean, Epyx FastLoad, Magic Desk, EasyFlash, Magic Desk 16K)" = "le type de cartouche {id} n'est pas pris en charge (types pris en charge : générique, Action Replay, Simons' BASIC, Ocean, Epyx FastLoad, Magic Desk, EasyFlash, Magic Desk 16K)"
+"the cartridge holds no ROM" = "la cartouche ne contient aucune ROM"
+"unexpected chip: {size} bytes at {addr}" = "puce inattendue : {size} octets en {addr}"
+
+# image.rs (write_d64)
+"the program does not fit on a disk" = "le programme ne tient pas sur une disquette"
+
+# vsf.rs
+"unsupported VIC-II model in the VICE snapshot: {model}" = "modèle de VIC-II non pris en charge dans l'instantané VICE : {model}"
+"VICE snapshot of a {machine}: only x64sc (C64SC) snapshots are supported" = "instantané VICE d'un {machine} : seuls ceux de x64sc (C64SC) sont pris en charge"
+"unsupported VICE snapshot version: {version} (expected: 2)" = "version d'instantané VICE non prise en charge : {version} (attendue : 2)"
+"VICE snapshot without the {module} module" = "instantané VICE sans le module {module}"
+"VICE snapshot: module {module} is truncated" = "instantané VICE : le module {module} est tronqué"
+"VICE snapshot: module {module} is too short" = "instantané VICE : le module {module} est trop court"
+"VICE snapshot: module {module} version {version} is not supported" = "instantané VICE : la version {version} du module {module} n'est pas prise en charge"
+"not a VICE snapshot" = "ce n'est pas un instantané VICE"
+"the 1541 drive" = "le lecteur 1541"
+"the C64 switches to {standard}" = "le C64 passe en {standard}"
+"the cartridge" = "la cartouche"
+"the cartridge of the snapshot is not plugged in" = "la cartouche de l'instantané n'est pas branchée"
+"the snapshot has no SID state" = "l'instantané ne contient pas l'état du SID"
+"{what} of the snapshot is not restored" = "{what} de l'instantané n'est pas restauré"
+"VICE snapshots are supported on the C64 only. The machine is selected in Project ▸ Project settings." = "Les instantanés VICE ne sont pris en charge que sur le C64. La machine se choisit dans Projet ▸ Paramètres du projet."

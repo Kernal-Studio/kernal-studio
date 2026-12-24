@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Undo, revert, reset: the restart arrow, mirrored. Monochrome, tinted when painted. -->
+  <g transform="translate(100 0) scale(-1 1)">
+    <path d="M 71.85 25.95 A 34 34 0 1 1 38.37 20.05" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <polygon points="42.04,18.72 22.49,41.05 12.71,14.17" fill="#ffffff"/>
+  </g>
+</svg>

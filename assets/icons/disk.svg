@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Drive 8: neutral 5.25-inch floppy disk, tinted with the interface text
+       colour (unlike the 3.5-inch disk of Save). The bottom right corner is
+       cut out for the function badge of the disk-*-accent.svg files, so that
+       the drive buttons are not mistaken for the emulation ones. -->
+  <defs>
+    <mask id="badge">
+      <rect x="0" y="0" width="100" height="100" fill="#ffffff"/>
+      <circle cx="76" cy="76" r="28" fill="#000000"/>
+    </mask>
+  </defs>
+  <g mask="url(#badge)" stroke="#ffffff" stroke-width="7" stroke-linejoin="round">
+    <rect x="6" y="6" width="74" height="74" rx="6" fill="none"/>
+    <circle cx="43" cy="38" r="10" fill="none"/>
+    <rect x="38" y="56" width="10" height="20" rx="5" fill="#ffffff" stroke-width="2"/>
+    <circle cx="22" cy="38" r="2.5" fill="#ffffff" stroke-width="2"/>
+  </g>
+</svg>

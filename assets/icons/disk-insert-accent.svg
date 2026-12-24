@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Insert a disk: amber badge, as for a tape. -->
+  <polygon points="77,57 95,79 59,79" fill="#e0a830" stroke="#e0a830" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="59" y="85" width="36" height="8" rx="2" fill="#e0a830"/>
+</svg>

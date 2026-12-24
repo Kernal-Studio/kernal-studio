@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Two colors: a full disc over an empty one. Monochrome, tinted when painted. -->
+  <circle cx="64" cy="64" r="25" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="36" cy="36" r="29" fill="#ffffff"/>
+</svg>

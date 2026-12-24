@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Datasette fast forward: blue badge on the cassette corner. -->
+  <polygon points="56,62 73,77 56,92" fill="#5098e8"/>
+  <polygon points="73,62 90,77 73,92" fill="#5098e8"/>
+  <rect x="90" y="62" width="6" height="30" rx="2" fill="#5098e8"/>
+</svg>

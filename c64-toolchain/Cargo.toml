@@ -1,0 +1,11 @@
+[package]
+name = "c64-toolchain"
+version.workspace = true
+edition = "2024"
+description = "Built-in 6510 assembler; runs KickAss, reads its errors and symbols"
+
+[dependencies]
+c64-core.workspace = true
+c64-debug.workspace = true
+c64-i18n.workspace = true
+dunce = "1"

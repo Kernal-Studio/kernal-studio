@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- New file: the page with its folded corner is neutral, tinted with the interface text colour. -->
+  <polyline points="78,48 78,28 56,6 16,6 16,94 50,94" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="56,6 56,28 78,28" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,8 @@
+# Same files on every system: Git for Windows would otherwise convert the line
+# ends, which tests and scripts depend on.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.icns binary
+*.dat binary

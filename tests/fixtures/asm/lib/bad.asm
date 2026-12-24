@@ -1,0 +1,2 @@
+ok: rts
+        jmp nowhere

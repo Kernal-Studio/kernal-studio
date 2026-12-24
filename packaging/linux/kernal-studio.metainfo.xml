@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>kernal-studio</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Kernal Studio</name>
+  <summary>Development environment for the Commodore 64, 128, 16 and Plus/4</summary>
+  <summary xml:lang="fr">Environnement de développement pour Commodore 64, 128, 16 et Plus/4</summary>
+  <description>
+    <p>
+      Kernal Studio brings together writing, building and debugging programs
+      for the Commodore 64, 128, 16 and Plus/4: editor with KickAss and BASIC highlighting,
+      built-in cycle-exact emulator and debugger.
+    </p>
+    <p xml:lang="fr">
+      Kernal Studio réunit l'écriture, la compilation et le débogage de programmes
+      pour les Commodore 64, 128, 16 et Plus/4 : éditeur avec coloration KickAss et BASIC,
+      émulateur intégré au cycle près et débogueur.
+    </p>
+    <ul>
+      <li>KickAss and BASIC projects, build and run with one key</li>
+      <li xml:lang="fr">Projets KickAss et BASIC, compilation et exécution en une touche</li>
+      <li>Emulation of the 6510, VIC-II, CIAs and SID</li>
+      <li xml:lang="fr">Émulation du 6510, du VIC-II, des CIA et du SID</li>
+      <li>Breakpoints, single stepping, memory, machine snapshots</li>
+      <li xml:lang="fr">Points d'arrêt, pas à pas, mémoire, instantanés de la machine</li>
+      <li>Sprite and font editors</li>
+      <li xml:lang="fr">Éditeurs de sprites et de fontes</li>
+      <li>Built-in documentation and help on hover over instructions</li>
+      <li xml:lang="fr">Documentation intégrée et aide au survol des instructions</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">kernal-studio.desktop</launchable>
+  <provides>
+    <binary>kernal-studio</binary>
+  </provides>
+  <developer id="io.github.martin-damien">
+    <name>Damien</name>
+  </developer>
+  <categories>
+    <category>Development</category>
+    <category>IDE</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-11"/>
+  </releases>
+</component>

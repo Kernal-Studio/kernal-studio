@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Cartridge: neutral case with its label and edge connector, tinted with
+       the interface text colour. The connector sits on the left, clear of
+       the bottom right corner, which is cut out for the function badge of
+       the cartridge-*-accent.svg files. -->
+  <defs>
+    <mask id="badge">
+      <rect x="0" y="0" width="100" height="100" fill="#ffffff"/>
+      <circle cx="76" cy="76" r="28" fill="#000000"/>
+    </mask>
+  </defs>
+  <g mask="url(#badge)" stroke="#ffffff" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <rect x="6" y="8" width="88" height="44" rx="5" stroke-width="7"/>
+    <rect x="22" y="19" width="56" height="20" rx="3" stroke-width="5"/>
+    <path d="M 12 52 V 88 H 46 V 52" stroke-width="7"/>
+    <path d="M 21 64 V 78 M 29 64 V 78 M 37 64 V 78" stroke-width="5"/>
+  </g>
+</svg>

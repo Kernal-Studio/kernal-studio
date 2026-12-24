@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Play from here: a bar and a triangle. Monochrome, tinted when painted. -->
+  <rect x="12" y="14" width="12" height="72" fill="#ffffff"/>
+  <path d="M 36 14 L 90 50 L 36 86 Z" fill="#ffffff"/>
+</svg>

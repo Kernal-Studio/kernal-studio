@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- BASIC program: numbered lines. Monochrome, tinted with the file type colour. -->
+  <rect x="6" y="12" width="18" height="18" fill="#ffffff"/>
+  <rect x="6" y="41" width="18" height="18" fill="#ffffff"/>
+  <rect x="6" y="70" width="18" height="18" fill="#ffffff"/>
+  <path d="M 38 21 H 90 M 38 50 H 74 M 38 79 H 86" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Joystick pane: the body is neutral, tinted with the panel colour. -->
+  <rect x="12" y="66" width="76" height="22" rx="11.11" fill="none" stroke="#ffffff" stroke-width="9.09"/>
+  <line x1="50" y1="66" x2="50" y2="30" stroke="#ffffff" stroke-width="9.09" stroke-linecap="round"/>
+  <circle cx="50" cy="22" r="14" fill="#ffffff"/>
+</svg>

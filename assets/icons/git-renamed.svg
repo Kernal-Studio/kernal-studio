@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Git: renamed file, monochrome, tinted with the colour of the Git state. -->
+  <line x1="12" y1="50" x2="80" y2="50" stroke="#ffffff" stroke-width="16.67" stroke-linecap="round"/>
+  <polygon points="55,22 92,50 55,78" fill="#ffffff"/>
+</svg>

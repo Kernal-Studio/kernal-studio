@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Datasette: neutral cassette, tinted with the interface text colour.
+       The bottom right corner is cut out for the function badge of the
+       tape-*-accent.svg files, so that the tape buttons are not mistaken for
+       the emulation ones. -->
+  <defs>
+    <mask id="badge">
+      <rect x="0" y="0" width="100" height="100" fill="#ffffff"/>
+      <circle cx="76" cy="76" r="28" fill="#000000"/>
+    </mask>
+  </defs>
+  <g mask="url(#badge)" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round">
+    <rect x="5" y="12" width="78" height="56" rx="7"/>
+    <rect x="19" y="25" width="50" height="20" rx="5"/>
+    <circle cx="31" cy="35" r="3" fill="#ffffff"/>
+    <circle cx="57" cy="35" r="3" fill="#ffffff"/>
+    <polyline points="18,68 24,55 64,55 70,68"/>
+  </g>
+</svg>

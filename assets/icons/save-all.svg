@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Save all: two offset floppy disks, monochrome, tinted blue; the back one is faded. -->
+  <g opacity="0.6">
+  <polygon points="28.24,6.24 81.28,6.24 93.76,18.72 93.76,71.76 28.24,71.76" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <polygon points="42.28,6.24 73.48,6.24 73.48,26.52 42.28,26.52" fill="#ffffff"/>
+  <polygon points="40.72,43.68 81.28,43.68 81.28,71.76 40.72,71.76" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g>
+  <polygon points="6.24,28.24 59.28,28.24 71.76,40.72 71.76,93.76 6.24,93.76" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <polygon points="20.28,28.24 51.48,28.24 51.48,48.52 20.28,48.52" fill="#ffffff"/>
+  <polygon points="18.72,65.68 59.28,65.68 59.28,93.76 18.72,93.76" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

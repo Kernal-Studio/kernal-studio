@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Pulse waveform. Monochrome, tinted when painted. -->
+  <path d="M 8 74 V 26 H 36 V 74 H 64 V 26 H 92 V 74" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

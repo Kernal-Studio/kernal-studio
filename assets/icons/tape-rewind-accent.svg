@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Datasette rewind: blue badge on the cassette corner. -->
+  <rect x="56" y="62" width="6" height="30" rx="2" fill="#5098e8"/>
+  <polygon points="79,62 62,77 79,92" fill="#5098e8"/>
+  <polygon points="96,62 79,77 96,92" fill="#5098e8"/>
+</svg>

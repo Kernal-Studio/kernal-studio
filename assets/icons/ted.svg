@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- TED pane: a chip with its pins and a square wave, tinted with the panel colour. -->
+  <g fill="#ffffff">
+    <rect x="20" y="4" width="8" height="12"/>
+    <rect x="38" y="4" width="8" height="12"/>
+    <rect x="56" y="4" width="8" height="12"/>
+    <rect x="74" y="4" width="8" height="12"/>
+    <rect x="20" y="84" width="8" height="12"/>
+    <rect x="38" y="84" width="8" height="12"/>
+    <rect x="56" y="84" width="8" height="12"/>
+    <rect x="74" y="84" width="8" height="12"/>
+  </g>
+  <rect x="10" y="18" width="80" height="64" rx="6" fill="none" stroke="#ffffff" stroke-width="8"/>
+  <polyline points="22,62 22,38 40,38 40,62 58,62 58,38 76,38 76,62" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

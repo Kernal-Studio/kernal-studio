@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Assembly source: code brackets. Monochrome, tinted with the file type colour. -->
+  <polyline points="30,24 8,50 30,76" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="70,24 92,50 70,76" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="58" y1="14" x2="42" y2="86" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/>
+</svg>

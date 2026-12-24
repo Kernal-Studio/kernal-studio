@@ -1,0 +1,19 @@
+[package]
+name = "c64-docs"
+description = "Documentation of Kernal Studio: the .ksdoc pack format, its Markdown and TOML sources, generated pages, search"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+c64-i18n.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json = "1"
+toml.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }
+sha2 = "0.11"
+pulldown-cmark = { version = "0.13", default-features = false }
+
+[dev-dependencies]
+c64-debug.workspace = true
+c64-core.workspace = true

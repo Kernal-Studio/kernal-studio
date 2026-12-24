@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Disassembly pane: monochrome list, tinted with the panel colour. -->
+  <circle cx="12" cy="18" r="7.27" fill="#ffffff"/>
+  <line x1="30" y1="18" x2="85" y2="18" stroke="#ffffff" stroke-width="9.09" stroke-linecap="round"/>
+  <circle cx="12" cy="39" r="7.27" fill="#ffffff"/>
+  <line x1="30" y1="39" x2="70" y2="39" stroke="#ffffff" stroke-width="9.09" stroke-linecap="round"/>
+  <circle cx="12" cy="60" r="7.27" fill="#ffffff"/>
+  <line x1="30" y1="60" x2="90" y2="60" stroke="#ffffff" stroke-width="9.09" stroke-linecap="round"/>
+  <circle cx="12" cy="81" r="7.27" fill="#ffffff"/>
+  <line x1="30" y1="81" x2="65" y2="81" stroke="#ffffff" stroke-width="9.09" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Bitmap picture: a framed landscape. Monochrome, tinted with the file type colour. -->
+  <rect x="9" y="14" width="82" height="72" rx="6" fill="none" stroke="#ffffff" stroke-width="10"/>
+  <polygon points="20,76 42,42 57,62 67,50 80,76" fill="#ffffff"/>
+  <circle cx="68" cy="35" r="8" fill="#ffffff"/>
+</svg>

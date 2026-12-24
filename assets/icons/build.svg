@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Build: monochrome hammer, tinted with the interface text colour. -->
+  <line x1="14" y1="88" x2="58" y2="42" stroke="#ffffff" stroke-width="12" stroke-linecap="round"/>
+  <polygon points="79.52,64.07 33.27,19.83 48.48,3.93 94.73,48.17" fill="#ffffff"/>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Fast forward. Monochrome, tinted when painted. -->
+  <polygon points="8,20 42,50 8,80" fill="#ffffff"/>
+  <polygon points="44,20 78,50 44,80" fill="#ffffff"/>
+  <rect x="81" y="20" width="11" height="60" rx="3" fill="#ffffff"/>
+</svg>

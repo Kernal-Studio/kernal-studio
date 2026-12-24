@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Plug a cartridge in: amber arrow badge pointing down, into the port. -->
+  <polygon points="59,71 95,71 77,93" fill="#e0a830" stroke="#e0a830" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="71" y="53" width="12" height="18" fill="#e0a830"/>
+</svg>

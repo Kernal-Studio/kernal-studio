@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Memory pane: monochrome memory module, tinted with the panel colour. -->
+  <rect x="6" y="26" width="88" height="42" rx="8.33" fill="none" stroke="#ffffff" stroke-width="9.09"/>
+  <rect x="18" y="36" width="16" height="20" rx="2.78" fill="#ffffff"/>
+  <rect x="42" y="36" width="16" height="20" rx="2.78" fill="#ffffff"/>
+  <rect x="66" y="36" width="16" height="20" rx="2.78" fill="#ffffff"/>
+  <line x1="15" y1="68" x2="15" y2="84" stroke="#ffffff" stroke-width="9.09" stroke-linecap="round"/>
+  <line x1="29" y1="68" x2="29" y2="84" stroke="#ffffff" stroke-width="9.09" stroke-linecap="round"/>
+  <line x1="43" y1="68" x2="43" y2="84" stroke="#ffffff" stroke-width="9.09" stroke-linecap="round"/>
+  <line x1="57" y1="68" x2="57" y2="84" stroke="#ffffff" stroke-width="9.09" stroke-linecap="round"/>
+  <line x1="71" y1="68" x2="71" y2="84" stroke="#ffffff" stroke-width="9.09" stroke-linecap="round"/>
+  <line x1="85" y1="68" x2="85" y2="84" stroke="#ffffff" stroke-width="9.09" stroke-linecap="round"/>
+</svg>
