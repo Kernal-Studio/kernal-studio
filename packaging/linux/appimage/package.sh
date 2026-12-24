@@ -45,7 +45,8 @@ if [ -n "$docs_src" ]; then
 fi
 # The container has no Git: give the build its commit and tag (decision 0004).
 KERNAL_STUDIO_COMMIT=$(git -C "$root_dir" rev-parse --short=7 HEAD 2>/dev/null || true)
-KERNAL_STUDIO_TAG=$(git -C "$root_dir" describe --exact-match --tags HEAD 2>/dev/null || true)
+[ -n "${KERNAL_STUDIO_TAG:-}" ] ||
+    KERNAL_STUDIO_TAG=$(git -C "$root_dir" describe --exact-match --tags HEAD 2>/dev/null || true)
 set -- "$@" -e KERNAL_STUDIO_COMMIT="$KERNAL_STUDIO_COMMIT" -e KERNAL_STUDIO_TAG="$KERNAL_STUDIO_TAG" \
     -e GITHUB_REF_TYPE -e GITHUB_REF_NAME
 docker run "$@" "$image" /src/packaging/linux/appimage/build.sh
