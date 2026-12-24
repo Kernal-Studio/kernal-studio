@@ -75,6 +75,15 @@ impl AudioSink {
             .collect()
     }
 
+    /// Plays `time` of sound, as the sound card does.
+    #[cfg(test)]
+    pub fn play(&self, time: Duration) {
+        let mut buf = self.buffer.lock().expect("audio buffer");
+        let played = (time.as_secs_f32() * self.sample_rate as f32) as usize;
+        let played = played.min(buf.len());
+        buf.drain(..played);
+    }
+
     /// Empties the buffer (pause, reset).
     pub fn clear(&self) {
         self.buffer.lock().expect("audio buffer").clear();
