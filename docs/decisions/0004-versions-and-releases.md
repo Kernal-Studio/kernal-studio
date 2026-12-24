@@ -6,11 +6,11 @@
 
 - Semantic versioning, `MAJOR.MINOR.PATCH`, in `0.x` until the IDE is called stable. A release
   with new features raises MINOR; a release with fixes only raises PATCH.
-- One number for the whole workspace: `[workspace.package] version` in the root `Cargo.toml`. It
-  is the number of the **next** release: right after publishing `0.1.0`, it becomes `0.2.0` (or
-  `0.1.1` for a fix release).
-- A release is the commit tagged `vMAJOR.MINOR.PATCH`, equal to the workspace version. The
-  release workflow refuses a tag that differs from it.
+- One number for the whole workspace: `[workspace.package] version` in the root `Cargo.toml`. In
+  `master` it is the published version; in `develop`, the lowest one that can follow: after
+  `0.2.0`, `0.2.1`. The release raises it further if there are new features.
+- A release is the commit of `master` tagged `vMAJOR.MINOR.PATCH`, equal to the workspace
+  version. The release workflow makes the tag.
 - Any other build is a development build of the next release and shows `0.2.0-dev+314c2c0` (the
   short commit after `+`; just `0.2.0-dev` without Git). By the rules of semantic versioning,
   `0.2.0-dev` comes before `0.2.0`, so a development build is offered the release it leads to.
@@ -34,14 +34,35 @@ the licence and links to the repositories. "Check for updates" asks the GitHub A
 latest release (`/releases/latest`, which leaves out drafts and pre-releases) in a thread. It
 only runs when the button is clicked: the IDE does not contact GitHub on its own.
 
+### Branches
+
+- `master` is the published version, `develop` the next one. Both only change through pull
+  requests: to `develop` from any branch made from it, to `master` from `release/vX.Y.Z` only
+  (the `flow` job of the CI checks it). `.githooks/` refuses direct commits and pushes locally.
+- Pull requests are merged with a merge commit, never squashed or rebased: `master` and
+  `develop` keep a common history, and the changelog finds each pull request from its merge.
+- The CI tests every pull request. Packages are only built from `master`, or by hand to try
+  them.
+
 ### Publishing a release
 
-1. The workspace version in `Cargo.toml` is the version to publish; add a `<release>` line for
-   it at the top of `<releases>` in `packaging/linux/kernal-studio.metainfo.xml`.
-2. Tag the commit `vX.Y.Z` and push the tag: the workflow checks it against the version, builds
-   the three packages and attaches them to a draft release.
-3. Check and publish the draft on GitHub (the update check only sees published releases).
-4. Raise the workspace version to the next one.
+`packaging/release.py` does the work, the user decides by merging:
+
+1. `prepare` makes `release/vX.Y.Z` from `develop` and its pull request to `master`. The number
+   comes from the labels of the pull requests merged since the last release: `enhancement` raises
+   MINOR, anything else PATCH. It writes the version in `Cargo.toml` and `Cargo.lock`, and the
+   `<release>` line of `packaging/linux/kernal-studio.metainfo.xml`.
+2. Once merged, `.github/workflows/release.yml` builds the three packages, and only when all are
+   built makes the tag and publishes the release: a failed build leaves nothing behind. The
+   packages are told their tag by `KERNAL_STUDIO_TAG`, since it does not exist yet.
+3. `finish` makes the pull request that brings `master` back to `develop` with the next version.
+
+The changelog is the text of the GitHub release: one line per pull request, with its title and its
+link, sorted by label. It is not a file of the repository, which each pull request would have
+to change.
+
+The pull requests of a release are made with the account of the user, not by a workflow: GitHub
+does not run the CI on those a workflow opens.
 
 ## Not done
 

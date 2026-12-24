@@ -1,0 +1,10 @@
+#!/bin/sh
+# master and develop only change through pull requests (CONTRIBUTING.md).
+branch=$(git symbolic-ref --quiet --short HEAD) || exit 0
+case "$branch" in
+    master | develop)
+        echo "No commit on $branch: make a branch from develop." >&2
+        echo "  git switch -c <type>/<issue>-<name> origin/develop" >&2
+        exit 1
+        ;;
+esac
