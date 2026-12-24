@@ -1262,6 +1262,14 @@ mod tests {
         }
     }
 
+    /// GTK recognises an SVG only when `<svg` starts in its first 256 bytes: with
+    /// a long comment before it, desktops show no icon for the launcher.
+    #[test]
+    fn gtk_recognises_the_app_icon() {
+        let start = APP_SVG.windows(4).position(|w| w == b"<svg");
+        assert!(start.is_some_and(|at| at <= 256), "<svg at {start:?}");
+    }
+
     /// Every SVG of `assets/icons/` is embedded (except the monitor of
     /// the About window, embedded on its own).
     #[test]
