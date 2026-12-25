@@ -75,10 +75,29 @@ screenshots of the application do. The pack does not tell them apart: each holds
 
 ### On the web site
 
-`ksdoc hugo` writes the same sources as pages for Hugo: one page per chapter, named after its
-anchor in every language, so that links and translations follow. The site is given text, not
-HTML: its look stays in its layouts. A manual that is not redistributable is refused. The
-reader of the web and that of the IDE thus always have the same text.
+The manual is read in the application and on the web site, which is made with Hugo. Both come from
+the same sources, so that they never say different things.
+
+**Hugo is not part of Kernal Studio.** The application neither contains it, nor runs it, nor needs
+it. `ksdoc hugo` only writes Markdown files; the repository of the site (`kernal-studio.github.io`)
+runs Hugo on them.
+
+Hugo cannot read the sources as they are: a file has to be cut into one page per chapter, the
+links (`#debugger`, `kernalkompiler#introduction`) turned into addresses of pages, and the figures
+of each language found.
+
+**Why in `ksdoc`**: it already reads this format and resolves these links to make the packs. The
+export reuses that code and holds in one file (`c64-docs/src/hugo.rs`).
+
+**Rejected: a script in the `docs` repository.** This one would then not mention Hugo at all, but
+the format would be read by two programs, to be changed together, and the site could end up
+different from the packs.
+
+- A page is named after the anchor of its chapter, the same in every language: links and
+  translations follow.
+- The site is given text, not HTML: its look stays in its layouts.
+- A manual that is not redistributable is refused.
+- The pages are not committed in the site: its workflow writes them each time it publishes.
 
 The `ksdoc` command (`cargo run -p c64-docs --bin ksdoc`) builds, checks and decompiles packs.
 Builds are reproducible. `decompile` is the inverse of `build`: it fails rather than lose
