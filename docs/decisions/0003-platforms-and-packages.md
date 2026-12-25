@@ -52,6 +52,7 @@ user's configuration folder if there is none. Uninstalling keeps the configurati
 
 ### CI and releases
 
+- `.github/workflows/manual.yml`: what a pull request makes out of date in the manual, as a warning
 - `.github/workflows/ci.yml`: clippy and tests on the three systems, for each pull request
   or by hand. The ROMs and KickAss are not there: the tests that
   need them are skipped.
