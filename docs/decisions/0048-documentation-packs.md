@@ -68,6 +68,18 @@ builds the pack and compares it with the original. The sources are the result to
 made from a copyrighted manual is marked `redistributable = false`: it is for personal use and
 never published.
 
+### Figures
+
+A figure is shared by the languages (`images/`), or belongs to one (`<lang>/images/`), as the
+screenshots of the application do. The pack does not tell them apart: each holds its own files.
+
+### On the web site
+
+`ksdoc hugo` writes the same sources as pages for Hugo: one page per chapter, named after its
+anchor in every language, so that links and translations follow. The site is given text, not
+HTML: its look stays in its layouts. A manual that is not redistributable is refused. The
+reader of the web and that of the IDE thus always have the same text.
+
 The `ksdoc` command (`cargo run -p c64-docs --bin ksdoc`) builds, checks and decompiles packs.
 Builds are reproducible. `decompile` is the inverse of `build`: it fails rather than lose
 content.
@@ -76,7 +88,8 @@ content.
 
 `X.Y.Z`: X the document rewritten, Y content added, Z corrections. `ksdoc build` counts them
 from the previous pack: same content, same version; a new page anchor, `X.Y+1.0`; any other
-change, `X.Y.Z+1`. The major version is the author's call (`version` in `manual.toml`). The
+change, `X.Y.Z+1`. An unchanged pack is written again byte for byte, whatever the version of the
+tool. The major version is the author's call (`version` in `manual.toml`). The
 Settings offer to update the packs with a lower version; a pack corrected on this computer is
 never replaced unasked.
 
@@ -86,6 +99,11 @@ Written for Kernal Studio in English and French, in the `docs` repository. Their
 the ROMs, the measurements of this project and public references; every sentence is written for
 them, and no passage is copied or translated from a book. Where a book and the ROM disagree, the
 ROM wins.
+
+The **manual of Kernal Studio** (`kernal-studio`) is one of them. Its pictures are taken by a
+script (`docs/scripts/shots.py`), from the interface in each language, with a list of what each
+page and picture depends on: only what a change of the IDE makes out of date is done again. The
+languages are those of its `manual.toml`; nothing else names them.
 
 ## Checks
 

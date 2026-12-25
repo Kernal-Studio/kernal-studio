@@ -233,7 +233,7 @@ The exported files are renamed, moved and deleted with their picture or music.
 
 - **Manuals in tabs**, next to the code, with contents, links, search and history.
 - **F1** on an instruction or a directive opens its page.
-- **Available manuals**, free, in English and French: BASIC V2, KernalKompiler, C64 memory map,
+- **Available manuals**, free, in English and French: Kernal Studio itself, BASIC V2, KernalKompiler, C64 memory map,
   VIC-II, SID, CIA, KERNAL routines, peripherals and file formats, character sets, Commodore 128,
   C16 and Plus/4, 6510, 65C02 and DTV instructions, Kick Assembler directives.
 - **Download and update** them from the settings, or **import** documentation packs of your own.
