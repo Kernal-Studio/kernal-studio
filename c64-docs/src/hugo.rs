@@ -248,8 +248,11 @@ mod tests {
         let mut a = pack("a", "en", TEXT);
         a.images.insert("wave.png".into(), vec![1]);
         let folders = export(&[a, pack("a", "fr", TEXT), pack("b", "en", "# X {#x}\n")]).unwrap();
-        let paths: Vec<_> = folders.iter().map(|f| f.path.to_str().unwrap()).collect();
-        assert_eq!(paths, ["en/docs/a", "fr/docs/a", "en/docs/b"]);
+        let paths: Vec<_> = folders.iter().map(|f| f.path.as_path()).collect();
+        assert_eq!(
+            paths,
+            ["en/docs/a", "fr/docs/a", "en/docs/b"].map(Path::new)
+        );
         let one = text(&folders[0], "one.md");
         assert!(one.starts_with("+++\ntitle = \"One\"\n"), "{one}");
         assert!(one.contains("translationKey = \"a/one\""));
