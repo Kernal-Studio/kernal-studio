@@ -29,6 +29,8 @@ VERSION_LINE = re.compile(r'(\[workspace\.package\][^\[]*?\nversion = ")(\d+\.\d
 RELEASE_BRANCH = "release/"
 SECTIONS = [("enhancement", "New"), ("bug", "Fixed"), ("documentation", "Documentation")]
 OTHER = "Other changes"
+# The words GitHub recognises, as in "Closes #15".
+CLOSING = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)\b", re.IGNORECASE)
 
 
 def run(*command, cwd=ROOT):
@@ -74,7 +76,7 @@ def pull_requests(commit, since, cwd=ROOT):
     """Merged pull requests that `commit` has and `since` has not, oldest first."""
     span = f"{since}..{commit}" if since else commit
     commits = set(run("git", "rev-list", span, cwd=cwd).split())
-    fields = "number,title,url,labels,mergeCommit,headRefName,closingIssuesReferences"
+    fields = "number,title,url,labels,mergeCommit,headRefName,body,closingIssuesReferences"
     merged = json.loads(run("gh", "pr", "list", "--state", "merged", "--limit", "1000", "--json", fields, cwd=cwd))
     return sorted(
         (
@@ -88,6 +90,13 @@ def pull_requests(commit, since, cwd=ROOT):
 
 def label_names(pull):
     return {label["name"] for label in pull["labels"]}
+
+
+def closed_issues(pulls):
+    """Issues these pull requests close. GitHub only links the ones named in the text when the
+    pull request goes to the default branch, and these go to develop: the text is read too."""
+    linked = {i["number"] for p in pulls for i in p["closingIssuesReferences"]}
+    return sorted(linked | {int(n) for p in pulls for n in CLOSING.findall(p["body"])})
 
 
 def changelog(pulls, since, version, repository):
@@ -183,8 +192,7 @@ def prepare(version, dry_run):
         metainfo.write_text(text, encoding="utf-8")
         body = changelog(pulls, since, version, repository_url())
         # GitHub closes issues when their pull request reaches the default branch, master.
-        issues = sorted({i["number"] for p in pulls for i in p["closingIssuesReferences"]})
-        body += "".join(f"\nCloses #{n}" for n in issues)
+        body += "".join(f"\nCloses #{n}" for n in closed_issues(pulls))
         propose(root, f"release/v{version}", "master", f"Release v{version}", body, dry_run)
 
 
