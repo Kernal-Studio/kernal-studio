@@ -78,6 +78,7 @@ mod theme;
 mod theme_ui;
 mod title_bar;
 mod toolbar;
+mod update;
 mod version;
 mod vic_ui;
 mod video;
@@ -87,11 +88,15 @@ use std::path::PathBuf;
 fn main() -> eframe::Result<()> {
     let mut project_path = None;
     let mut config_path = config::default_path();
+    let mut chosen_config = None;
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--config" {
             match args.next() {
-                Some(p) => config_path = PathBuf::from(p),
+                Some(p) => {
+                    config_path = PathBuf::from(p);
+                    chosen_config = Some(config_path.clone());
+                }
                 None => {
                     eprintln!("--config expects a file path.");
                     std::process::exit(2);
@@ -119,9 +124,12 @@ fn main() -> eframe::Result<()> {
             .with_min_inner_size([800.0, 500.0]),
         ..Default::default()
     };
-    eframe::run_native(
+    update::clean();
+    let result = eframe::run_native(
         "Kernal Studio",
         options,
         Box::new(move |cc| Ok(Box::new(app::IdeApp::new(cc, project_path, config_path)))),
-    )
+    );
+    update::restart_if_asked(chosen_config.as_deref());
+    result
 }

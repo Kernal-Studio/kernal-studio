@@ -11,6 +11,7 @@ use egui::{
     RichText, Sense, Stroke, TextBuffer, Ui, Vec2,
 };
 
+use crate::about_ui::{AboutEvent, AboutWindow};
 use crate::areas::{AreaId, Areas, Axis, DocId, GAP};
 use crate::asset_ui::{self, AssetEditor};
 use c64_toolchain::Assembler;
@@ -233,6 +234,8 @@ enum Guarded {
     OpenRecent,
     NewProjectDialog,
     Quit,
+    /// Quit, then start the version just installed (decision 0004).
+    Restart,
 }
 
 enum Dialog {
@@ -336,7 +339,7 @@ pub struct IdeApp {
     chargen: Option<Vec<u8>>,
     settings: crate::settings_ui::SettingsWindow,
     calc: crate::calc::CalcWindow,
-    about: crate::about_ui::AboutWindow,
+    about: AboutWindow,
     /// The manuals; the documentation tabs are in `docs`.
     help: crate::help_ui::Docs,
     hover: Option<HoverHelp>,
@@ -459,6 +462,10 @@ impl IdeApp {
         app.help
             .set_recent(config::read_recent_docs(app.emu.config_path()));
         app.layout = config::read_layout(app.emu.config_path());
+        app.about.start(
+            &cc.egui_ctx,
+            config::read_check_updates(app.emu.config_path()),
+        );
         app.load_chargen();
         crate::indent::set_tab_width(config::read_tab_width(app.emu.config_path()));
         // Project from the command line, otherwise the last one opened.
@@ -1616,7 +1623,10 @@ impl IdeApp {
                     error: None,
                 });
             }
-            Guarded::Quit => {
+            Guarded::Quit | Guarded::Restart => {
+                if matches!(guarded, Guarded::Restart) {
+                    crate::update::restart_at_exit();
+                }
                 self.save_session(ctx);
                 self.allow_quit = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -6247,7 +6257,15 @@ impl eframe::App for IdeApp {
         let keyboard_free =
             !self.is_blocked() && !ctx.egui_wants_keyboard_input() && !self.emu.keyboard_captured();
         self.calc.show(&ctx, keyboard_free);
-        self.about.show(&ctx);
+        match self.about.show(&ctx) {
+            None => {}
+            Some(AboutEvent::Restart) => self.request(&ctx, Guarded::Restart),
+            Some(AboutEvent::CheckAtStart(on)) => {
+                if let Err(e) = config::write_check_updates(self.emu.config_path(), on) {
+                    self.error(e);
+                }
+            }
+        }
         self.finder(&ctx);
         let (saved, msg) = self
             .settings
