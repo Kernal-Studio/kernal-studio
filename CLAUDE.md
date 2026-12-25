@@ -46,6 +46,9 @@ infinitives for actions ("Ouvrir le projet"), never "vous" or "tu".
 
 ## Working on the project
 
+- Never commit or push on `master` (published version) or `develop` (next version): make a branch
+  from `develop`, then a pull request to `develop` (skill `pull-request`). `master` only receives
+  releases (skill `release`).
 - Build and test: `cargo build`, `cargo test --workspace`, `cargo clippy --workspace
   --all-targets`, `cargo fmt --all`.
 - `docs/decisions/` has one record per subject, describing the current state. When a design
@@ -77,6 +80,8 @@ describes updates that skill in the same change.
 | `asset-editors` | Sprite, font, bitmap and music (SID tracker) editors and their exports |
 | `help-docs` | Documentation packs (`.ksdoc`), documentation tabs, hover help data, docs repositories |
 | `testing` | Tests, fixtures, VICE references, GUI checks under Xvfb, CI, packaging |
+| `pull-request` | Issue, branch, pull request to `develop`, labels, CI, Git hooks |
+| `release` | Version number, changelog, `develop` to `master`, tag, packages, GitHub release |
 | `translate`, `add-language` | Interface translations |
 | `convert-documentation` | Turn any external document into a `.ksdoc` pack |
 | `improve-emulation` | Compare a program with VICE and fix the emulator |

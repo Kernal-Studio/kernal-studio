@@ -80,8 +80,18 @@ Each one is made on its own system, in `target/package/`:
 | Windows `.zip` | `packaging\windows\package.ps1` | |
 | macOS `.dmg` | `packaging/macos/package.sh` | |
 
-`--docs DIR` (`-Docs DIR` on Windows) adds a folder of documentation packs. How a release is made is
-in [decision 0004](docs/decisions/0004-versions-and-releases.md).
+`--docs DIR` (`-Docs DIR` on Windows) adds a folder of documentation packs. Branches and releases are
+explained in [decision 0004](docs/decisions/0004-versions-and-releases.md).
+
+## Branches
+
+`master` is the published version, `develop` the next one. Work is done in a branch made from
+`develop` and comes back to it by a pull request. To have Git refuse direct commits and pushes on
+these two branches, once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
 
 ## Tests
 

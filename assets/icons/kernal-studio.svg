@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Kernal Studio icon: five lines of code in the colors of the badge of the monitor, on a plain square.
-     Drawn on a grid of 32 units: whole pixels at 16, 32, 48... (decision 0096).
-     After a change, run packaging/make-icons.py. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Kernal Studio icon: five lines of code in the colors of the badge of the monitor, on a plain square.
+       Drawn on a grid of 32 units: whole pixels at 16, 32, 48... (decision 0096).
+       After a change, run packaging/make-icons.py.
+       Keep this comment inside <svg>: GTK only looks for the tag in the first 256 bytes. -->
   <rect width="512" height="512" fill="#3a34a4"/>
   <rect x="64" y="32" width="256" height="64" fill="#e8413c"/>
   <rect x="128" y="128" width="320" height="64" fill="#f58a2c"/>

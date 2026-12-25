@@ -1,10 +1,11 @@
-# Builds and tests on the three systems. Tests that need the C64 ROMs, KickAss
-# or VICE are skipped: there is no c64.toml here.
+# Builds and tests every pull request on the three systems. Nothing is packaged here:
+# see release.yml. Tests that need the C64 ROMs, KickAss or VICE are skipped: there is
+# no c64.toml here.
 name: CI
 
 on:
-  push:
-    branches: [master]
+  pull_request:
+    branches: [develop, master]
   workflow_dispatch:
 
 permissions:
@@ -18,6 +19,24 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # What goes where (decision 0004): only release branches go to master.
+  flow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - if: github.base_ref == 'master'
+        env:
+          HEAD: ${{ github.head_ref }}
+        run: |
+          case "$HEAD" in
+            release/v*) ;;
+            *) echo "Only release/vX.Y.Z branches go to master: make this pull request to develop." >&2
+               exit 1 ;;
+          esac
+          python3 packaging/release.py check --branch "$HEAD"
+
   test:
     strategy:
       fail-fast: false
@@ -25,7 +44,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install the system libraries
         if: runner.os == 'Linux'
         run: |

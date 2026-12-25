@@ -52,10 +52,10 @@ user's configuration folder if there is none. Uninstalling keeps the configurati
 
 ### CI and releases
 
-- `.github/workflows/ci.yml`: clippy and tests on the three systems, on `master` or by hand
-  only, since macOS minutes are expensive. The ROMs and KickAss are not there: the tests that
+- `.github/workflows/ci.yml`: clippy and tests on the three systems, for each pull request
+  or by hand. The ROMs and KickAss are not there: the tests that
   need them are skipped.
-- `.github/workflows/release.yml` attaches the three packages to a draft release (decision
+- `.github/workflows/release.yml` attaches the three packages to the release (decision
   0004).
 
 ## Checked
