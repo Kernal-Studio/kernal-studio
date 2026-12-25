@@ -79,6 +79,7 @@ describes updates that skill in the same change.
 | `toolchain` | KernalKompiler (built-in assembler), KickAss, BASIC tokenizer and checker, debug info |
 | `asset-editors` | Sprite, font, bitmap and music (SID tracker) editors and their exports |
 | `help-docs` | Documentation packs (`.ksdoc`), documentation tabs, hover help data, docs repositories |
+| `user-manual` | Manual of the application (`../docs/manuals/kernal-studio`): what a change makes out of date, screenshots, languages, web site |
 | `testing` | Tests, fixtures, VICE references, GUI checks under Xvfb, CI, packaging |
 | `pull-request` | Issue, branch, pull request to `develop`, labels, CI, Git hooks |
 | `release` | Version number, changelog, `develop` to `master`, tag, packages, GitHub release |

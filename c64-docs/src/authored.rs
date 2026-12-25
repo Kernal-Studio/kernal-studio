@@ -10,9 +10,10 @@
 //!     keywords.toml      (optional)
 //!     memory.toml        (optional)
 //!     instructions.toml  (optional)
+//!     images/*.png       figures of this language, such as screenshots (optional)
 //!   fr/
 //!     …
-//!   images/*.png         figures, shared by the languages (optional)
+//!   images/*.png         figures shared by the languages (optional)
 //! ```
 //!
 //! `manual.toml`:
@@ -45,7 +46,9 @@
 //! the same document, `[text](id#anchor)` to another document. Tables
 //! (GFM), lists, code blocks, bold, italics and inline code are kept. A table
 //! whose header cells are all empty is a table without header. A figure is
-//! alone in its paragraph: `![Caption](../images/name.png)`.
+//! alone in its paragraph: `![Caption](../images/name.png)`, or
+//! `![Caption](images/name.png)` for a figure of the language. A name in the
+//! folder of the language hides the shared one.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -138,7 +141,7 @@ pub fn build(dir: &Path) -> Result<Vec<Pack>, String> {
                 sections,
             });
         }
-        pack.set_images(images_of(&pack, dir)?);
+        pack.set_images(images_of(&pack, dir, &lang_dir)?);
         let memory = lang_dir.join("memory.toml");
         if memory.exists() {
             pack.memory = Some(
@@ -176,15 +179,24 @@ pub fn build(dir: &Path) -> Result<Vec<Pack>, String> {
     Ok(packs)
 }
 
-/// Files of the figures of a pack.
-fn images_of(pack: &Pack, dir: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
+/// Files of the figures of a pack: those of its language, else the shared ones.
+fn images_of(
+    pack: &Pack,
+    dir: &Path,
+    lang_dir: &Path,
+) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let mut images = BTreeMap::new();
     let sections = pack.manual.iter().flat_map(|m| &m.sections);
     for block in sections.flat_map(|s| &s.blocks) {
         if let Block::Image { file, .. } = block
             && !images.contains_key(file)
         {
-            let path = dir.join(IMAGES).join(file);
+            let own = lang_dir.join(IMAGES).join(file);
+            let path = if own.is_file() {
+                own
+            } else {
+                dir.join(IMAGES).join(file)
+            };
             let data = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             images.insert(file.clone(), data);
         }
@@ -343,9 +355,16 @@ impl Builder<'_> {
             Tag::BlockQuote(_) => {}
             Tag::Image { dest_url, .. } => {
                 let file = dest_url
-                    .strip_prefix("../images/")
+                    .strip_prefix("../")
+                    .unwrap_or(&dest_url)
+                    .strip_prefix("images/")
                     .filter(|f| valid_image(f))
-                    .ok_or_else(|| format!("image `{dest_url}` is not `../images/<name>.png`"))?;
+                    .ok_or_else(|| {
+                        format!(
+                            "image `{dest_url}` is not `images/<name>.png` or \
+                             `../images/<name>.png`"
+                        )
+                    })?;
                 let alone = matches!(self.open, Open::Paragraph)
                     && self.item_depth == 0
                     && self.inlines.iter().all(|i| i.text.trim().is_empty());
@@ -558,6 +577,8 @@ PRINT "HELLO"
         };
         assert_eq!(s[0].blocks[0], wave);
         assert_eq!(s[0].blocks.len(), 2);
+        let own = sections_of("# A\n\n![A *wave*](images/wave.png)\n", "x").unwrap();
+        assert_eq!(own[0].blocks[0], wave);
         for bad in [
             "see ![a](../images/a.png)",
             "![a](http://x/a.png)",
@@ -568,6 +589,43 @@ PRINT "HELLO"
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn figures_of_a_language_come_first() {
+        let dir = std::env::temp_dir().join(format!("ksdoc-figures-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let png = |last: u8| [b"\x89PNG\r\n\x1a\n".as_slice(), &[last]].concat();
+        let write = |path: &str, data: &[u8]| {
+            let path = dir.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, data).unwrap();
+        };
+        write(
+            "manual.toml",
+            b"id = \"demo\"\n[title]\nen = \"Demo\"\nfr = \"Demo\"\n",
+        );
+        let text = b"# A\n\n![Window](images/window.png)\n\n![Wave](../images/wave.png)\n";
+        for (lang, last) in [("en", 1), ("fr", 2)] {
+            write(&format!("{lang}/01.md"), text);
+            write(&format!("{lang}/images/window.png"), &png(last));
+        }
+        write("images/wave.png", &png(0));
+        let packs = build(&dir).unwrap();
+        // Written back as they were, then built again.
+        let files = crate::decompile::decompile(&packs).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        for (pack, last) in packs.iter().zip([1, 2]) {
+            assert_eq!(pack.images["window.png"], png(last));
+            assert_eq!(pack.images["wave.png"], png(0));
+        }
+        let find = |name: &str| files.iter().find(|(p, _)| p == Path::new(name));
+        assert_eq!(find("fr/images/window.png").unwrap().1, png(2));
+        assert_eq!(find("images/wave.png").unwrap().1, png(0));
+        assert!(find("images/window.png").is_none());
+        let source = String::from_utf8(find("fr/01-a.md").unwrap().1.clone()).unwrap();
+        assert!(source.contains("](images/window.png)"));
+        assert!(source.contains("](../images/wave.png)"));
     }
 
     #[test]

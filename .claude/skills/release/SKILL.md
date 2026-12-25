@@ -8,6 +8,8 @@ description: Publish a version of Kernal Studio - packaging/release.py (version 
 Decision 0004. Two pull requests; everything else is automatic. Merging the first one
 **publishes** the version: only do it when the user says so for this version.
 
+0. **Manual**: `../docs/scripts/shots.py status` tells what the version makes out of date (skill
+   `user-manual`).
 1. **Look**: `python3 packaging/release.py prepare --dry-run` shows the version and the changelog, and
    pushes nothing. New features (`enhancement`) raise MINOR, the rest raises PATCH. Wrong section or
    title: correct the label or the title of the pull request on GitHub. Another number: give it
