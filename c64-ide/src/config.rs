@@ -76,6 +76,8 @@ pub struct IdeState {
     pub system_title_bar: Option<bool>,
     /// Menus inside the hamburger of the title bar of the IDE; absent: false.
     pub hamburger_menu: Option<bool>,
+    /// Look for a newer version when the IDE starts; absent: false.
+    pub check_updates: Option<bool>,
 }
 
 /// Section `[editor]`: settings of the code editor.
@@ -1238,7 +1240,7 @@ pub fn write_theme(path: &Path, theme: &crate::theme::Theme) -> Result<(), Strin
 
 /// Operating system, for the location of the files.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum System {
+pub enum System {
     /// Linux and the other systems that follow the freedesktop standard.
     Freedesktop,
     Windows,
@@ -1246,7 +1248,7 @@ enum System {
 }
 
 impl System {
-    const CURRENT: Self = if cfg!(windows) {
+    pub const CURRENT: Self = if cfg!(windows) {
         Self::Windows
     } else if cfg!(target_os = "macos") {
         Self::MacOs
@@ -1493,6 +1495,25 @@ pub fn write_language(path: &Path, choice: Option<c64_i18n::Lang>) -> Result<(),
         }
         None => {
             table.remove("language");
+        }
+    })
+}
+
+/// Does the IDE look for a newer version when it starts (`[ide] check_updates`, no by
+/// default)?
+pub fn read_check_updates(path: &Path) -> bool {
+    Config::load(path)
+        .ok()
+        .and_then(|c| c.ide.check_updates)
+        .unwrap_or(false)
+}
+
+pub fn write_check_updates(path: &Path, on: bool) -> Result<(), String> {
+    edit_ide_table(path, |table| {
+        if on {
+            table.insert("check_updates", toml_edit::value(true));
+        } else {
+            table.remove("check_updates");
         }
     })
 }
@@ -1852,6 +1873,20 @@ mod tests {
             dir(System::MacOs, "/K.app/Contents/MacOS/kernal-studio"),
             Some("/K.app/Contents/Resources/doc".into())
         );
+    }
+
+    #[test]
+    fn check_at_startup_is_off_unless_asked() {
+        let tmp = TempDir::new();
+        let path = tmp.0.join("c64.toml");
+        assert!(!read_check_updates(&path));
+        std::fs::write(&path, "[ide]\nlanguage = \"fr\" # mine\n").unwrap();
+        write_check_updates(&path, true).unwrap();
+        assert!(read_check_updates(&path));
+        write_check_updates(&path, false).unwrap();
+        assert!(!read_check_updates(&path));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text, "[ide]\nlanguage = \"fr\" # mine\n");
     }
 
     #[test]

@@ -249,6 +249,7 @@ The exported files are renamed, moved and deleted with their picture or music.
   save and import.
 - Choice of the **fonts** of the editor and of the documentation.
 - **Toolbar** whose groups can be shown or hidden, **full screen**, menus in the title bar.
+- **Updates** installed from Help > About Kernal Studio, with an optional check at each start.
 - **English or French**, following the system or chosen in the settings.
 
 ## Keyboard shortcuts
