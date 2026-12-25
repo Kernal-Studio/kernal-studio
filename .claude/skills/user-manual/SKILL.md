@@ -18,7 +18,7 @@ what; do not reread the whole manual nor look at every picture.
 | `…/shots.toml` | `[page.NAME] uses` = sources of the IDE the page describes; `[shot.NAME]` = steps that lead to a picture. The options are described at its top |
 | `…/shots.lock.toml` | commit of the IDE each page was reviewed at and each picture taken at (written by the script) |
 | `…/demo/` | small sample projects, and `demo/stardrift/<lang>/` = files of Star Drift translated for the pictures |
-| `StarDrift/` | the example project, public on its own: the pictures show it, there is no other copy |
+| `StarDrift/` | the example project, repository `demo-project`: the pictures show it, there is no other copy |
 | `docs/scripts/shots.py` | `status`, `take`, `reviewed` |
 | `docs/scripts/build.sh`, `docs/scripts/site.sh` | packs in `docs/dist/`; pages in `site/content/<lang>/docs/kernal-studio/` |
 | `c64-docs/src/hugo.rs` | the export to Hugo (`ksdoc hugo`) |
@@ -39,9 +39,16 @@ what; do not reread the whole manual nor look at every picture.
    same thing is not rewritten, so the packs do not grow for nothing.
 4. `docs/scripts/shots.py reviewed PAGE…` for the pages read, changed or not. `status` is then clean.
 5. `docs/scripts/build.sh`: in `docs/dist/`, only `kernal-studio.*.ksdoc` and `index.toml` may change.
-6. `docs/scripts/site.sh`, then `hugo` in `site/`. Never correct the pages in `site/content/*/docs/`:
+6. `docs/scripts/site.sh`, then `hugo` in `site/`, to look at it. The site (repository
+   `kernal-studio.github.io`) does not hold these pages: its workflow writes them from `docs` `master`,
+   on each push, each night and on demand (`gh workflow run site.yml`). Never correct the pages in `site/content/*/docs/`:
    they are replaced at each export.
 7. Sources, `shots.lock.toml` and `dist/` go in one commit of `docs`.
+
+On GitHub, the workflow `manual.yml` of the IDE warns on each pull request about what it makes out of
+date (`status --since REV`: from that commit, whatever was reviewed). `ci.yml` of `docs` builds the packs
+again, runs `shots.py check`, and refuses a `dist/` that is not the result of the sources. No picture is
+taken there: the ROMs are missing.
 
 `status` compares with a **commit** of the IDE: run `reviewed` and the last `take` when the change is
 committed, best on `develop`. A commit that no longer exists (branch squashed) makes everything

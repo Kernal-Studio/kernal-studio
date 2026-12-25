@@ -1,0 +1,43 @@
+# Tells which pages and pictures of the manual (repository docs) a pull request makes out of
+# date: a warning on the pull request, the list in the summary of the run. It never fails:
+# the manual is updated afterwards, on a computer that has the ROMs (skill user-manual).
+name: Manual
+
+on:
+  pull_request:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manual-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  outdated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: kernal-studio
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: Kernal-Studio/docs
+          path: docs
+      - name: What this pull request makes out of date
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          since=$(git -C kernal-studio merge-base "$BASE" HEAD)
+          docs/scripts/shots.py status --since "$since" >list.txt
+          docs/scripts/shots.py check >problems.txt || cat problems.txt >>list.txt
+          cat list.txt
+          if [ -s list.txt ]; then
+            echo "::warning title=Manual::Pages or pictures of the manual may be out of date: see the summary of this run."
+            { echo "## Manual: to look at after the merge"; echo '```'; cat list.txt; echo '```'
+              echo "Skill \`user-manual\`: most changes of the sources change nothing for the reader."; } >>"$GITHUB_STEP_SUMMARY"
+          else
+            echo "The manual is not concerned." >>"$GITHUB_STEP_SUMMARY"
+          fi
