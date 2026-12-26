@@ -139,15 +139,12 @@ fn install(
     Ok(())
 }
 
-/// Writes next to the destination, then renames: never a truncated file.
+/// Writes a file, creating its folder: never a truncated file.
 fn write(path: &Path, data: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let mut part = path.as_os_str().to_owned();
-    part.push(".part");
-    std::fs::write(&part, data)?;
-    std::fs::rename(&part, path)
+    crate::safe_write::write_atomic(path, data)
 }
 
 #[cfg(test)]

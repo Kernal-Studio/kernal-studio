@@ -137,7 +137,7 @@ Everything is in `app/gutter.rs`: add the width in `Gutter::new`, a per-line dat
 - egui `TextEdit` inserts real `\t`; the IDE never wants them: soft tabs only via `indent.rs`.
 - The highlight cache hash includes theme and font size; if a new input changes colouring (e.g. a setting) it must be added to that hash in the layouter, or stale colours persist.
 - `Document::reload` (after branch switch) keeps the caches; they are hash-keyed so it is safe, but it must only be called on clean documents (`after_head_change` checks `is_dirty`).
-- Saving: tmp file `name.ext.tmp~` + rename; CRLF files stay CRLF (internal text is always LF). Do not write files with `fs::write` directly.
+- Saving: `safe_write::write_atomic` (tmp file `name.ext.tmp~`, synced, renamed; links and permissions kept, read-only files refused); CRLF files stay CRLF (internal text is always LF). Do not write files with `fs::write` directly.
 - Asset tabs (`doc.asset`) have an empty `text`; every editor feature must use `active_text()` (not `active`) to skip them.
 - Git: always the system `git` with `-- .`-scoped paths, errors shown verbatim in the status bar; never prompt (stdin closed). Don't add a git library. Tests that need git must tolerate its absence (`setup()` returns `None`).
 - Gutter colours for breakpoints/Git are intentionally not themeable (0043); new theme slots go through `EDITOR_SLOTS` only for syntax/text-area colours.

@@ -87,7 +87,7 @@ pub fn write_generated_asm(path: &Path, text: &str) -> Result<(), String> {
 
 /// Writes a file of an asset; an interrupted write leaves the former content.
 pub fn write_file(path: &Path, content: &[u8]) -> Result<(), String> {
-    crate::document::write_atomic(path, content)
+    crate::safe_write::write_atomic(path, content)
         .map_err(|e| tr!("{path}: {error}", path = path.display(), error = e))
 }
 

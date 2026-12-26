@@ -66,6 +66,7 @@ mod project_search;
 mod project_settings_ui;
 mod rewind;
 mod rom_id;
+mod safe_write;
 mod saved_folds;
 mod session;
 mod settings_ui;

@@ -628,7 +628,7 @@ impl MusicEditor {
         let Some(target) = dialog.save_file() else {
             return EditorAction::None;
         };
-        match std::fs::write(&target, bytes) {
+        match crate::safe_write::write_atomic(&target, &bytes) {
             Ok(()) if with_music => {
                 EditorAction::Message(tr!("Exported {path}", path = target.display()), false)
             }
@@ -1745,7 +1745,7 @@ fn open_music(sid: &Path, text: &str) -> Result<std::path::PathBuf, String> {
         })
         .find(|p| !p.exists())
         .expect("a free name");
-    std::fs::write(&path, text)
+    crate::safe_write::write_atomic(&path, text.as_bytes())
         .map_err(|e| tr!("{path}: {error}", path = path.display(), error = e))?;
     Ok(path)
 }
