@@ -19,11 +19,15 @@ mod assets;
 mod audio;
 mod bitmap_ui;
 mod breakpoints;
+mod build_marks;
 mod calc;
 mod centering;
 mod commands;
 mod compile;
+mod completion;
 mod config;
+mod crash;
+mod crt;
 #[cfg(test)]
 mod cycle_tests;
 mod definition;
@@ -64,8 +68,10 @@ mod project_dir;
 mod project_joystick;
 mod project_search;
 mod project_settings_ui;
+mod recovery;
 mod rewind;
 mod rom_id;
+mod safe_write;
 mod saved_folds;
 mod session;
 mod settings_ui;
@@ -78,6 +84,8 @@ mod theme;
 mod theme_ui;
 mod title_bar;
 mod toolbar;
+mod typed_keys;
+mod update;
 mod version;
 mod vic_ui;
 mod video;
@@ -85,13 +93,18 @@ mod video;
 use std::path::PathBuf;
 
 fn main() -> eframe::Result<()> {
+    crash::install(config::crash_log());
     let mut project_path = None;
     let mut config_path = config::default_path();
+    let mut chosen_config = None;
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--config" {
             match args.next() {
-                Some(p) => config_path = PathBuf::from(p),
+                Some(p) => {
+                    config_path = PathBuf::from(p);
+                    chosen_config = Some(config_path.clone());
+                }
                 None => {
                     eprintln!("--config expects a file path.");
                     std::process::exit(2);
@@ -119,9 +132,12 @@ fn main() -> eframe::Result<()> {
             .with_min_inner_size([800.0, 500.0]),
         ..Default::default()
     };
-    eframe::run_native(
+    update::clean();
+    let result = eframe::run_native(
         "Kernal Studio",
         options,
         Box::new(move |cc| Ok(Box::new(app::IdeApp::new(cc, project_path, config_path)))),
-    )
+    );
+    update::restart_if_asked(chosen_config.as_deref());
+    result
 }

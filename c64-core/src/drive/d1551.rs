@@ -34,8 +34,6 @@ use crate::cpu::Cpu;
 pub const CLOCK_HZ: u64 = 2_000_000;
 /// Cycles between two interrupts of the drive (10 ms).
 const IRQ_PERIOD: u64 = 20_000;
-/// Base of the interface for device 8 in the computer's I/O.
-pub const INTERFACE: u16 = 0xfef0;
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Bus1551 {
@@ -266,10 +264,6 @@ impl Drive1551 {
         self.bus.swap_until = self.bus.cycles + 2 * SWAP_CYCLES;
         self.bus.head.sync = false;
         std::mem::replace(&mut self.bus.disk, disk)
-    }
-
-    pub fn disk(&self) -> Option<&Disk> {
-        self.bus.disk.as_ref()
     }
 
     pub fn disk_mut(&mut self) -> Option<&mut Disk> {

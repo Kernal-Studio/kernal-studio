@@ -556,7 +556,6 @@ impl Vic {
         &self.last_frame
     }
 
-    /// Number of frames completed since power-on.
     /// Frame being drawn: what the beam has already drawn of the current frame
     /// (up to the cycle just executed), the previous frame beyond that.
     /// Outside the visible lines: the last frame.
@@ -575,6 +574,7 @@ impl Vic {
         out
     }
 
+    /// Number of frames completed since power-on.
     pub fn frame_count(&self) -> u64 {
         self.frame_count
     }
@@ -639,9 +639,10 @@ impl Vic {
         self.sprites
             .iter()
             .zip(self.timing.sprite_p_cycle)
-            .any(|(s, p)| {
+            .filter(|(s, _)| s.dma)
+            .any(|(_, p)| {
                 let d = (c + per_line - p) % per_line;
-                s.dma && (d <= 1 || d >= per_line - BA_TO_AEC)
+                d <= 1 || d >= per_line - BA_TO_AEC
             })
     }
 
@@ -834,7 +835,6 @@ impl Vic {
         ((self.regs[0x18] >> 4) as u16) << 10
     }
 
-    /// Comparison lines of the vertical border (RSEL).
     /// The vertical border opens later on this line, at the left
     /// comparison after the X position `x`.
     fn border_opens_at(&self, x: u16) -> bool {
@@ -846,6 +846,7 @@ impl Vic {
         self.raster_line == self.vertical_limits().0 && self.den() && x < left
     }
 
+    /// Comparison lines of the vertical border (RSEL).
     fn vertical_limits(&self) -> (u16, u16) {
         if self.regs[0x11] & 0x08 != 0 {
             (0x33, 0xfb)

@@ -69,7 +69,7 @@ describes updates that skill in the same change.
 
 | Skill | Domain |
 |-------|--------|
-| `ide-ui` | Shell of the IDE: `app.rs`, menus, shortcuts, toolbar, panels and side bars, icons, themes, windows |
+| `ide-ui` | Shell of the IDE: `app.rs` and `app/`, menus, shortcuts, toolbar, panels and side bars, icons, themes, windows |
 | `settings-config` | `c64.toml`, Settings window, project `.c64/` folder, XDG paths |
 | `code-editor` | Text editor: highlighting, folding, find, indentation, hover help, git gutter, build output |
 | `emulation-core` | `c64-core` (CPU, memory, VIC-II, CIA, SID, snapshots) and the emulator thread |
@@ -79,8 +79,9 @@ describes updates that skill in the same change.
 | `toolchain` | KernalKompiler (built-in assembler), KickAss, BASIC tokenizer and checker, debug info |
 | `asset-editors` | Sprite, font, bitmap and music (SID tracker) editors and their exports |
 | `help-docs` | Documentation packs (`.ksdoc`), documentation tabs, hover help data, docs repositories |
+| `user-manual` | Manual of the application (`../docs/manuals/kernal-studio`): what a change makes out of date, screenshots, languages, web site |
 | `testing` | Tests, fixtures, VICE references, GUI checks under Xvfb, CI, packaging |
-| `pull-request` | Issue, branch, pull request to `develop`, labels, CI, Git hooks |
+| `pull-request` | Issue, branch, pull request to `develop`, labels, CI, Git hooks; after a merge that changes what the user sees: pull requests of the manual and the site |
 | `release` | Version number, changelog, `develop` to `master`, tag, packages, GitHub release |
 | `translate`, `add-language` | Interface translations |
 | `convert-documentation` | Turn any external document into a `.ksdoc` pack |

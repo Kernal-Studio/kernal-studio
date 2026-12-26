@@ -6,8 +6,6 @@ What Kernal Studio does not do yet. Nothing here is promised or dated. What it d
 ## Distribution
 
 - Try the Windows and macOS packages on real machines (decision 0003).
-- Update the program from the GitHub releases, from the About window: download the package of the
-  running system and replace the program.
 
 ## Real hardware
 

@@ -5,6 +5,7 @@
 //!                                         (also writes index.toml)
 //! ksdoc index <folder>
 //! ksdoc decompile <pack>… -o <folder of sources>   (inverse of build)
+//! ksdoc hugo <source folder>… -o <content folder of a Hugo site>
 //! ksdoc check <pack>…        (links within and between the packs given)
 //! ksdoc show <pack>
 //! ```
@@ -16,13 +17,14 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use c64_docs::{authored, decompile, pack};
+use c64_docs::{authored, decompile, hugo, pack};
 
 fn usage() -> ExitCode {
     eprintln!(
         "usage:\n  ksdoc build <source folder>... -o <output folder> [--previous <folder>]\n  \
          ksdoc index <folder>\n  \
          ksdoc decompile <pack>... -o <folder of sources>\n  \
+         ksdoc hugo <source folder>... -o <content folder of a Hugo site>\n  \
          ksdoc check <pack>...\n  ksdoc show <pack>"
     );
     ExitCode::from(2)
@@ -129,6 +131,10 @@ fn run(command: &str, args: &[String]) -> Result<(), String> {
                 for mut p in authored::build(dir)? {
                     let old = previous_pack(&previous, &p);
                     p.manifest.version = c64_docs::listing::next_version(&p, old.as_ref());
+                    // Same content: same file, whatever the version of the tool.
+                    if let Some(old) = old.filter(|o| o.manifest.version == p.manifest.version) {
+                        p.manifest.generator = old.manifest.generator;
+                    }
                     save(&p, &out)?;
                 }
             }
@@ -163,6 +169,18 @@ fn run(command: &str, args: &[String]) -> Result<(), String> {
                     std::fs::write(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
                 }
                 println!("{} ({} files)", dir.display(), files.len());
+            }
+        }
+        "hugo" => {
+            let out = out.ok_or("missing -o <content folder of a Hugo site>")?;
+            let mut packs = Vec::new();
+            for dir in &paths {
+                packs.extend(authored::build(dir)?);
+            }
+            for folder in hugo::export(&packs)? {
+                let count = folder.files.len();
+                let dir = folder.write(&out)?;
+                println!("{} ({count} files)", dir.display());
             }
         }
         "check" | "show" => {

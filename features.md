@@ -48,6 +48,8 @@ debug it, all in one application.
 - **Changes made by another program** are noticed, in text files as in sprites, fonts, pictures and
   music: an unmodified file reloads by itself; a modified one lets you choose between the version on disk and yours.
 - Nothing is lost by accident: unsaved changes are always pointed out before closing.
+- **Recovery after a crash**: unsaved changes are offered when the project is next opened, and
+  the crash report is kept for a bug report.
 
 ## Code editor
 
@@ -58,6 +60,8 @@ debug it, all in one application.
 - **Folding** of indented blocks and of regions (`//region Description` … `//endregion`).
 - **Find and replace** in the file, with match case and whole word, and **in the whole project**,
   with a preview where files and lines can be left out.
+- **Completion** while typing: instructions, directives, BASIC keywords of the computer, and the
+  labels, constants, macros and functions of the whole project.
 - **Go to definition** of a label, constant, macro, function, imported file or BASIC line, and
   go back.
 - **Go to line**, with an optional column.
@@ -75,6 +79,8 @@ debug it, all in one application.
 - **Disk, tape and cartridge** made by the build, to distribute the program: D64 and TAP for all the
   machines, CRT that starts by itself on the C64 (Project settings).
 - **Compiler output** panel: click an error or a warning to go to its line.
+- **Errors and warnings in the editor**: the faulty word is underlined and its line number framed;
+  the message shows under the mouse.
 
 ### Assembly
 
@@ -141,6 +147,9 @@ What a program writes on a disk, a tape or an EasyFlash is kept in a file only w
 - **Snapshots panel**: the snapshots of the project with their picture; take, restore, rename,
   delete.
 - **Snapshot files**, including the VICE format (`.vsf`, C64 only) to read and write.
+- **CRT effect** for the look of a tube monitor: scanlines, beam width, curvature and color bleed,
+  adjustable in the settings. Screenshots and videos keep the plain picture.
+- **Full screen** of the emulated screen alone.
 - **Screenshot** as PNG.
 - **Video** of the screen as an animated GIF, without sound.
 
@@ -201,11 +210,13 @@ The exported files are renamed, moved and deleted with their picture or music.
 
 ### Bitmap pictures
 
-- 320 × 200 high-resolution pictures, two colours per 8 × 8 cell, with a choice of what happens
-  when a third colour is drawn in a cell.
+- 320 × 200 high-resolution pictures, two colours per 8 × 8 cell, or 160 × 200 multicolour ones,
+  three colours per cell and a common background, with a choice of what happens when a cell gets
+  too many colours. A picture can be converted from one mode to the other.
 - Pen of several sizes, line, rectangle, ellipse, fill, dithering, selection, mirror, zoom up to
   ×32, undo and redo.
-- Import from Art Studio, Doodle and PNG; export to Art Studio and PNG.
+- Import from Art Studio, Doodle, Koala Painter and PNG; export to Art Studio, Koala Painter and
+  PNG.
 
 ## Music editor
 
@@ -233,7 +244,7 @@ The exported files are renamed, moved and deleted with their picture or music.
 
 - **Manuals in tabs**, next to the code, with contents, links, search and history.
 - **F1** on an instruction or a directive opens its page.
-- **Available manuals**, free, in English and French: BASIC V2, KernalKompiler, C64 memory map,
+- **Available manuals**, free, in English and French: Kernal Studio itself, BASIC V2, KernalKompiler, C64 memory map,
   VIC-II, SID, CIA, KERNAL routines, peripherals and file formats, character sets, Commodore 128,
   C16 and Plus/4, 6510, 65C02 and DTV instructions, Kick Assembler directives.
 - **Download and update** them from the settings, or **import** documentation packs of your own.
@@ -249,6 +260,7 @@ The exported files are renamed, moved and deleted with their picture or music.
   save and import.
 - Choice of the **fonts** of the editor and of the documentation.
 - **Toolbar** whose groups can be shown or hidden, **full screen**, menus in the title bar.
+- **Updates** installed from Help > About Kernal Studio, with an optional check at each start.
 - **English or French**, following the system or chosen in the settings.
 
 ## Keyboard shortcuts
@@ -268,9 +280,11 @@ On macOS, Cmd replaces Ctrl, except in Ctrl+Space and Ctrl+Tab.
 | F3 / Shift+F3 | Next / previous result |
 | Ctrl+Shift+F / Ctrl+Shift+H | Find / replace in the project |
 | Ctrl+G | Go to line |
+| Ctrl+Shift+Space | Suggest words |
 | F2 or Ctrl+click / Alt+Left | Go to definition / go back |
 | Ctrl+Shift+click | Show the address in the Memory panel |
 | F4 / Shift+F4 / Ctrl+F4 | Fold or unfold the block / fold all / unfold all |
+| Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z | Undo / redo, also in the sprite, font, bitmap and music editors |
 
 ### Building and debugging
 
@@ -302,6 +316,7 @@ On macOS, Cmd replaces Ctrl, except in Ctrl+Space and Ctrl+Tab.
 | Ctrl+, | Settings |
 | Ctrl+plus / Ctrl+minus / Ctrl+0 | Larger / smaller / normal text |
 | Ctrl+Shift+Enter | Full screen |
+| Ctrl+Shift+M | Emulated screen in full screen, and back |
 
 ## Systems and requirements
 
@@ -316,7 +331,4 @@ On macOS, Cmd replaces Ctrl, except in Ctrl+Space and Ctrl+Tab.
 - **C128**: no CP/M and no 1571 drive.
 - **Disk drive**: one only, as device 8.
 - **Cartridges**: Final Cartridge, Retro Replay and similar ones are not supported.
-- **Bitmap editor**: no multicolour pictures.
-- **Sprite, font and music editors**: undo, but no redo.
-- **Code editor**: no automatic completion.
 - **Git**: no pull or merge.

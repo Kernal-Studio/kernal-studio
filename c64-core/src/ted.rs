@@ -248,10 +248,6 @@ impl Ted {
         self.sound = sound;
     }
 
-    pub fn sound(&self) -> &crate::ted_sound::TedSound {
-        &self.sound
-    }
-
     pub fn sound_mut(&mut self) -> &mut crate::ted_sound::TedSound {
         &mut self.sound
     }

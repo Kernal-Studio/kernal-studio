@@ -32,6 +32,7 @@ a choice changes, its record is rewritten in the same change. A new subject gets
 - [0022. Commodore 16 and Plus/4](0022-c16-and-plus4.md)
 - [0023. 1551 parallel drive](0023-1551-drive.md)
 - [0024. Screen, beam position and video](0024-screen-and-video.md)
+- [0051. CRT effect and full screen of the emulated screen](0051-crt-effect-and-full-screen.md)
 
 ## Building programs
 
@@ -57,6 +58,8 @@ a choice changes, its record is rewritten in the same change. A new subject gets
 - [0038. Files changed outside, renamed or deleted](0038-files-changed-and-renamed.md)
 - [0039. Git integration](0039-git.md)
 - [0040. Split view and session](0040-split-view-and-session.md)
+- [0050. Recovery after a crash](0050-recovery-after-a-crash.md)
+- [0052. Words suggested while typing](0052-completion.md)
 
 ## Interface
 
@@ -68,7 +71,7 @@ a choice changes, its record is rewritten in the same change. A new subject gets
 ## Graphics and music
 
 - [0045. Sprite and font editors](0045-sprite-and-font-editors.md)
-- [0046. Hires bitmap editor](0046-bitmap-editor.md)
+- [0046. Bitmap editor](0046-bitmap-editor.md)
 - [0047. SID tracker](0047-music-editor.md)
 
 ## Documentation

@@ -1,9 +1,11 @@
 //! Background build with the assembler of the project, and the output panel.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
+use crate::build_marks::FileMarks;
 use c64_toolchain::package::Packaging;
 use c64_toolchain::{Assembler, BuildOutput, Severity};
 use egui::{RichText, Ui};
@@ -12,9 +14,12 @@ use c64_i18n::{tr, tr_noop};
 
 const NO_BUILD_YET: &str = tr_noop!("No build. Use Project ▸ Build (F7) or Build and run (F5).");
 
+/// End of a build, with its errors and warnings placed in the sources.
+type Outcome = (Result<BuildOutput, String>, Vec<Arc<FileMarks>>);
+
 /// Build started, not finished yet.
 struct Job {
-    rx: Receiver<Result<BuildOutput, String>>,
+    rx: Receiver<Outcome>,
     source: PathBuf,
     run_after: bool,
     started: Instant,
@@ -27,6 +32,8 @@ pub struct Finished {
     pub debug: Option<c64_toolchain::DebugInfo>,
     /// Symbols from the `.sym` file (successful build).
     pub symbols: Vec<c64_toolchain::Symbol>,
+    /// Errors and warnings to show in the editor.
+    pub marks: Vec<Arc<FileMarks>>,
     pub run_after: bool,
 }
 
@@ -78,7 +85,11 @@ impl CompilePanel {
                 if let Ok(output) = &mut result {
                     packaging.apply(output);
                 }
-                let _ = tx.send(result);
+                let marks = result
+                    .as_ref()
+                    .map(|b| crate::build_marks::collect(&b.diagnostics))
+                    .unwrap_or_default();
+                let _ = tx.send((result, marks));
                 ctx.request_repaint();
             })
             .expect("spawning the build thread");
@@ -93,11 +104,12 @@ impl CompilePanel {
     /// To call every frame: returns the build that just finished.
     pub fn poll(&mut self) -> Option<Finished> {
         let job = self.job.as_ref()?;
-        let result = match job.rx.try_recv() {
+        let (result, marks) = match job.rx.try_recv() {
             Ok(r) => r,
             Err(mpsc::TryRecvError::Empty) => return None,
             Err(mpsc::TryRecvError::Disconnected) => {
-                Err(tr!("The build was interrupted.").to_owned())
+                let error = tr!("The build was interrupted.").to_owned();
+                (Err(error), Vec::new())
             }
         };
         let job = self.job.take().unwrap();
@@ -114,6 +126,7 @@ impl CompilePanel {
             prg,
             debug,
             symbols,
+            marks,
             run_after: job.run_after,
         })
     }

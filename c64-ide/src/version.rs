@@ -1,5 +1,6 @@
 //! Version of the running IDE and the check for a newer release (decision 0004).
 
+use crate::update::Program;
 use c64_i18n::tr;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -71,6 +72,14 @@ impl Version {
     }
 }
 
+/// A file of a release, to download.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Package {
+    pub url: String,
+    pub sha256: String,
+    pub size: u64,
+}
+
 /// Answer of the update check.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Update {
@@ -79,19 +88,27 @@ pub enum Update {
     Newer {
         version: String,
         page: String,
+        /// The package for the running program, if this release has one.
+        package: Option<Package>,
     },
     /// The repository has no published release yet.
     NoRelease,
     Failed(String),
 }
 
-/// What the latest release means for the running version.
-fn compare(running: &Version, tag: &str, page: String) -> Update {
+/// What the latest release means for the running version; `program` when it can be updated.
+fn compare(running: &Version, release: Release, program: Option<&Program>) -> Update {
+    let tag = release.tag_name.as_str();
     match Version::parse(tag) {
-        Some(latest) if latest > *running => Update::Newer {
-            version: tag.strip_prefix('v').unwrap_or(tag).to_owned(),
-            page,
-        },
+        Some(latest) if latest > *running => {
+            let version = tag.strip_prefix('v').unwrap_or(tag).to_owned();
+            let package = program.and_then(|p| package(&release.assets, &p.package_name(&version)));
+            Update::Newer {
+                version,
+                page: release.html_url,
+                package,
+            }
+        }
         Some(_) => Update::UpToDate,
         None => Update::Failed(tr!(
             "The version number of the latest release is not recognised: {tag}",
@@ -104,6 +121,31 @@ fn compare(running: &Version, tag: &str, page: String) -> Update {
 struct Release {
     tag_name: String,
     html_url: String,
+    #[serde(default)]
+    assets: Vec<Asset>,
+}
+
+#[derive(serde::Deserialize)]
+struct Asset {
+    name: String,
+    browser_download_url: String,
+    size: u64,
+    /// `sha256:…`, computed by GitHub when the file was sent.
+    digest: Option<String>,
+}
+
+/// The file called `name`, provided it can be checked and comes from the repository.
+fn package(assets: &[Asset], name: &str) -> Option<Package> {
+    let asset = assets.iter().find(|a| a.name == name)?;
+    asset
+        .browser_download_url
+        .strip_prefix(REPOSITORY)?
+        .strip_prefix("/releases/download/")?;
+    Some(Package {
+        url: asset.browser_download_url.clone(),
+        sha256: asset.digest.as_ref()?.strip_prefix("sha256:")?.to_owned(),
+        size: asset.size,
+    })
 }
 
 /// Asks GitHub for the latest release, in a thread; `wake` is called with the answer.
@@ -149,7 +191,7 @@ fn latest() -> Update {
         Err(e) => return Update::Failed(tr!("Cannot reach GitHub: {error}", error = e)),
     };
     match serde_json::from_slice::<Release>(&body) {
-        Ok(r) => compare(&Version::running(), &r.tag_name, r.html_url),
+        Ok(r) => compare(&Version::running(), r, Program::running().as_ref()),
         Err(e) => Update::Failed(tr!("Unexpected response from GitHub: {error}", error = e)),
     }
 }
@@ -182,22 +224,53 @@ mod tests {
         }
     }
 
+    fn release(tag: &str) -> Release {
+        let name = Program::AppImage("k".into()).package_name("0.2.0");
+        Release {
+            tag_name: tag.into(),
+            html_url: "https://example.org/r".into(),
+            assets: vec![Asset {
+                browser_download_url: format!("{REPOSITORY}/releases/download/v0.2.0/{name}"),
+                name,
+                size: 12,
+                digest: Some("sha256:ab".into()),
+            }],
+        }
+    }
+
     #[test]
     fn latest_release_against_the_running_one() {
-        let page = || "https://example.org/r".to_owned();
+        let compare = |running: &str, tag: &str| compare(&v(running), release(tag), None);
         assert_eq!(
-            compare(&v("0.2.0-dev+abc"), "v0.2.0", page()),
+            compare("0.2.0-dev+abc", "v0.2.0"),
             Update::Newer {
                 version: "0.2.0".into(),
-                page: page()
+                page: "https://example.org/r".into(),
+                package: None,
             }
         );
-        assert_eq!(compare(&v("0.2.0"), "v0.2.0", page()), Update::UpToDate);
-        assert_eq!(compare(&v("0.3.0-dev"), "v0.2.0", page()), Update::UpToDate);
-        assert!(matches!(
-            compare(&v("0.2.0"), "nightly", page()),
-            Update::Failed(_)
-        ));
+        assert_eq!(compare("0.2.0", "v0.2.0"), Update::UpToDate);
+        assert_eq!(compare("0.3.0-dev", "v0.2.0"), Update::UpToDate);
+        assert!(matches!(compare("0.2.0", "nightly"), Update::Failed(_)));
+    }
+
+    #[test]
+    fn package_of_the_running_program() {
+        let found = |program: Program, change: fn(&mut Asset)| {
+            let mut release = release("v0.2.0");
+            change(&mut release.assets[0]);
+            match compare(&v("0.1.0"), release, Some(&program)) {
+                Update::Newer { package, .. } => package,
+                other => panic!("{other:?}"),
+            }
+        };
+        let appimage = || Program::AppImage("k".into());
+        let package = found(appimage(), |_| ()).unwrap();
+        assert_eq!((package.sha256.as_str(), package.size), ("ab", 12));
+        assert_eq!(found(Program::Windows("k".into()), |_| ()), None);
+        assert_eq!(found(appimage(), |a| a.digest = None), None);
+        let elsewhere = |a: &mut Asset| a.browser_download_url = "https://example.org/k".into();
+        assert_eq!(found(appimage(), elsewhere), None);
     }
 
     /// Asks the real GitHub API (network).

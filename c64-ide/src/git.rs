@@ -202,6 +202,9 @@ impl Repo {
     /// State of the project files (not of the rest of the repository).
     pub fn status(&self) -> Result<Status, String> {
         let out = self.run(&[
+            // Read every few seconds: must not lock the index, which would make a git
+            // command typed in a terminal at that moment fail.
+            "--no-optional-locks",
             "status",
             "--porcelain=v2",
             "--branch",
@@ -405,12 +408,12 @@ impl PushJob {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::project::tests::TempDir;
     use std::fs;
 
-    fn setup() -> Option<(TempDir, Repo)> {
+    pub(crate) fn setup() -> Option<(TempDir, Repo)> {
         let tmp = TempDir::new();
         let dir = tmp.0.clone();
         if git(&dir, &["--version"]).is_err() {

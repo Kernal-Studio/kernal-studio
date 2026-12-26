@@ -1,9 +1,11 @@
 ---
 name: asset-editors
-description: "Graphic and music asset editors of Kernal Studio (crate c64-ide) - sprite sheets (.sprites), fonts/charsets (.font), hires bitmaps (.bitmap), SID tracker (.music) and .sid files - their TOML formats, the .asm and .bin exports, \"export on save\", image and binary imports, the music player in 6510 assembly (music_player.asm), its playback on a private CPU + SID, and how these editors open as tabs. Use to add or change a feature of the sprite/font/bitmap/music editor, an export or import format, a tracker effect or instrument parameter, the player routine, to fix undo/save/export of an asset, or to keep old files loading - \"ajoute un outil à l'éditeur de sprites\", \"nouvel éditeur de charset / tilemap\", \"éditeur bitmap hires, HermIRES\", \"nouveau type d'asset\", \"nouvel effet du tracker\", \"paramètre d'instrument\", \"exporter la musique en .sid\", \"importer un PNG\", \"copier/coller des pixels\". File and type names - assets/mod.rs, sprites.rs, font.rs, bitmap.rs, shapes.rs, pixels.rs, music.rs, sid_file.rs, asset_ui.rs, pixel_tool.rs, bitmap_ui.rs, music_ui.rs, music_playback.rs, AssetEditor, AssetContext, EditorAction, PixelTool, BitmapEditor, MusicEditor, SidViewer, Playback, Instrument, COMMANDS."
+description: "Graphic and music asset editors of Kernal Studio (crate c64-ide) - sprite sheets (.sprites), fonts/charsets (.font), bitmaps, hires and multicolour (.bitmap), SID tracker (.music) and .sid files - their TOML formats, the .asm and .bin exports, \"export on save\", image and binary imports, the music player in 6510 assembly (music_player.asm), its playback on a private CPU + SID, and how these editors open as tabs. Use to add or change a feature of the sprite/font/bitmap/music editor, an export or import format, a tracker effect or instrument parameter, the player routine, to fix undo/save/export of an asset, or to keep old files loading - \"ajoute un outil à l'éditeur de sprites\", \"nouvel éditeur de charset / tilemap\", \"éditeur bitmap hires, HermIRES\", \"nouveau type d'asset\", \"nouvel effet du tracker\", \"paramètre d'instrument\", \"exporter la musique en .sid\", \"importer un PNG\", \"copier/coller des pixels\". File and type names - assets/mod.rs, sprites.rs, font.rs, bitmap.rs, shapes.rs, pixels.rs, music.rs, sid_file.rs, asset_ui.rs, pixel_tool.rs, bitmap_ui.rs, music_ui.rs, music_playback.rs, AssetEditor, AssetContext, EditorAction, PixelTool, BitmapEditor, MusicEditor, SidViewer, Playback, Instrument, COMMANDS."
 ---
 
 # Asset editors (sprites, fonts, bitmaps, music)
+
+`app.rs` below stands for `IdeApp`: `c64-ide/src/app.rs` and its modules `c64-ide/src/app/*.rs` (which function is where: skill `ide-ui`).
 
 All code is in `c64-ide/src/` (crate `c64-ide`). Not to be confused with the top-level `assets/`
 folder (SVG icons, decision 0044). Sound/emulator internals: skill `improve-emulation`; UI texts:
@@ -16,7 +18,7 @@ Data layer (no egui), `c64-ide/src/assets/`:
   `export_paths(path)` -> (`x.sprites.asm`,
   `x.sprites.bin`: full name + `.asm`/`.bin`), `write_generated_asm` (refuses to overwrite an `.asm`
   that does not start with a generated mark), `label_from(name)` (KickAss label prefix), `byte_lines`
-  (`.byte $xx,...`), private `parse_hex_bytes`, `hex`, `read_toml`, `write_toml`, and `write_file` (through `document::write_atomic`: temporary file, then rename; use it for every asset file and export).
+  (`.byte $xx,...`), private `parse_hex_bytes`, `hex`, `read_toml`, `write_toml`, and `write_file` (through `safe_write::write_atomic`; use it for every asset file and export).
   Declares `pub mod bitmap; font; music; pixels; shapes; sid_file; sprites;`.
 - `pixels.rs` (decision 0045): `CellRect` (`between`, `all`, `clamp`, `cells`), `Block` (w, h, sources row
   by row; `copy(rect, get)`, `get`, `placed(at, w, h)` = cells cut to a grid, `to_text`/`from_text` = system
@@ -38,13 +40,14 @@ Data layer (no egui), `c64-ide/src/assets/`:
   `import_picture(first, picture)` (both grow up to 256, return (read, left out)), `flip_*`, `shift` (pairs
   in multicolor), `load/save/to_bin/to_asm`), `SavedFont` (1-256 strings of 8 hex bytes), `CharSet::{Upper,Lower}`.
 - `bitmap.rs` (decision 0046): `EXTENSION="bitmap"`, `Bitmap` (private `pixels` 8000 bytes in VIC-II cell order,
-  `colors` 1000 bytes = screen memory; `border`, `auto_export`), so a cell never holds over two colours.
+  `colors` 1000 bytes = screen memory; `border`, `auto_export`; private `multicolor` + `color_ram`, and `background`), so a cell never holds too many colours.
+  Multicolour: `set_multicolor` converts the drawing, `width()` 160, `pixel_width()` 2, `cell_width()` 4; coordinates are always pixels of the mode.
   `get(x, y)` = C64 colour (NOT a source as in sprites/fonts), `paint(dots, Clash)` = the only way to draw (dots
-  grouped per cell, `Clash::{Deny, Reuse{pens}, Replace}` settles a third colour), `cell_colors`, `recolor_cell`,
-  `replace_color`, `area` (flood), `import_picture` (best pair per cell), `import_bytes` (by size: 9000 raw, 9001 = our `.bin`, 9002-9218 Art Studio after
-  its 2-byte address; address `$5C00` = Doodle), `load/save/to_bin/to_art_studio/to_png/to_asm`; `block_to_text/block_from_text` (clipboard,
-  `C64 bitmap WxH` + hex digits; also reads the `C64 pixels` of sprites/fonts), `mirrored`.
-- `shapes.rs`: points (i32, may be outside) of `line`, `rectangle`, `ellipse`, `with_pen`, `constrained` (Shift).
+  grouped per cell, `Clash::{Deny, Reuse{pens}, Replace}` settles a colour too many), `cell_colors`, `recolor_cell`,
+  `replace_color`, `area` (flood), `import_picture` (keeps the mode; `fit` = best colours per cell and background), `import_bytes` (by size: 9000 raw, 9001 = our `.bin`, 9002-9218 Art Studio after
+  its 2-byte address; address `$5C00` = Doodle; multicolour: 10001/10003+ Koala, 10002 our `.bin`, 10018 at $2000 Advanced Art Studio; sets the mode), `load/save/to_bin/to_native (Art Studio or Koala)/to_png/to_asm`; `block_to_text/block_from_text` (clipboard,
+  `C64 bitmap WxH[ multicolor]` + hex digits, converted between the modes; also reads the `C64 pixels` of sprites/fonts), `mirrored`.
+- `shapes.rs`: points (i32, may be outside) of `line`, `rectangle`, `ellipse`, `with_pen` (w, h), `constrained` (Shift; pixel width).
 - `music.rs`: `EXTENSION="music"`, constants (`VOICES=3`, `MAX_ROWS=64`, `MAX_PATTERNS=128`,
   `MAX_POSITIONS=128` per song, `MAX_TOTAL_POSITIONS=255`, `MAX_SONGS=16`, `MAX_EFFECTS=32`, `MAX_INSTRUMENTS=31`, `MAX_WAVE_STEPS=16`, `MAX_TOTAL_WAVE_STEPS=256`,
   `MIN_SPEED=3`, `MAX_SPEED=63`, `BIN_ADDRESS=0x1000`, `NOTE_MAX=94`, `NOTE_OFF=0x60`,
@@ -80,8 +83,8 @@ UI layer:
   (chargen ROM, `keyboard` flag, `sound` sink, `sound_error`, `sid_model`, `video` standard of the project), `EditorAction`
   (`None|Save|SaveWith(msg)|Export|Message|Open`), shared widgets (`color_combo`, `swatch_text`,
   `color_source` (swatch to paint with + arrow to change the color), `transform_buttons` -> `Transform`, `tool_spacing`, `export_tools` (picture buttons), `Grid` + `GridInput` pixel grid with Bresenham strokes via `line_cells`, plus `drag`
-  (pressed cell, pointer cell), `clicked`, `secondary_clicked`, `rect`, `cell`; `Undo<T>` of whole states,
-  limit `UNDO_LIMIT=100`, `SC_UNDO`, `undo_requested`, `apply_edit` (a `pixel_tool::Edit`
+  (pressed cell, pointer cell), `clicked`, `secondary_clicked`, `rect`, `cell`; `Undo<T>` = undo and
+  redo of whole states, limit `UNDO_LIMIT=100`, `Step::{Undo, Redo}`, `step_requested`, `history_buttons`, `apply_edit` (a `pixel_tool::Edit`
   through a `set` closure), `pick_import` -> `Imported::{Bytes, Picture}`), `SpriteEditor` (`tool`,
   `playing`; `tool_row` = every command, `import`, `preview_box` (expansion, animation), `preview_strip`), `FontEditor` (`source`,
   `tool`; `tool_row`, `import`, `char_table` (16 per row, only `len` characters), `text_preview`,
@@ -95,13 +98,13 @@ UI layer:
   Drop(block, at)}` is applied by the editor through `change` (undo + save). Never read the context's data
   inside `ui.input_mut` (one lock: deadlock).
 - `bitmap_ui.rs`: `BitmapEditor` (`pens` = colours of the two buttons, `tool`, `rule`, `zoom`/`origin`/`fitted`
-  view, `selection`, `floating`, `undo` + `redo`), `ui` = one wrapped row of picture buttons (`tool_row`, `selection_row`, `picture_row`, `export_tools`; `choice` = menu of a few values), then `view` (one
+  view, `selection`, `floating`, `undo`), `ui` = one wrapped row of picture buttons (`tool_row`, `selection_row`, `picture_row`, `export_tools`; `choice` = menu of a few values), then `view` (one
   texture drawn zoomed, grid, outlines) beside `preview`/`palette`/`information`. `Rule {Deny, Reuse, Replace}`,
   `Dither {None, Even, Odd}`, `GridLines {None, Cells, Pixels}`, `MAX_ZOOM` 32, `MAX_PEN` 16. A button held is a
   `Gesture` (`GestureKind {Paint, Recolor, Select, Pick, Done}`) with the `base` picture: `follow` repaints shapes from `base` each frame, `finish(base)` pushes one undo step and
   saves. `keys` reads the raw events (letters by logical key, digits by physical key through `music_ui::hex_digit`,
-  for AZERTY). `redo_requested` must be read before `undo_requested`. It does not use `PixelTool`/`Grid`
-  (sources 0-3, small grids). It is the only editor with redo; `replace()` keeps view and tools on a reload.
+  for AZERTY). `zoom`/`origin` are in pixels of the C64 screen, everything else in pixels of the picture (`inside`, `cell`, `pen`); `follow_mode` drops the selection when the mode changes. It does not use `PixelTool`/`Grid`
+  (sources 0-3, small grids). `replace()` keeps view and tools on a reload.
 - `music_ui.rs`: `MusicEditor` (`song`/`position` shown, one wrapped row of picture buttons (decision 0045): `play_buttons`, `song_choice` (choice, name, New/Duplicate/Remove,
   speed), octave and step, `settings` (box of `icons::tool_popup`: rows, standard, title/author/released, size), `export_tools`, `export_sid` with a file dialog; `warnings` (lines only when something is wrong); order panel,
   `block_bar` + grid (block = `anchor` + cursor: `block`, `block_cells`, `transpose`, `set_block_instrument`,
@@ -133,7 +136,7 @@ Integration (other files):
   `show_tree` hides the files named by `assets::export_paths` next to an asset (`is_asset`) and draws them
   under it: a click on the asset name opens the editor, a +/− mark at the right edge of the panel
   (`CollapsingState`, id `("asset-exports", path)`) unfolds the `.asm`/`.bin`. No mark while no export
-  exists; unfolded at first if an export is the active tab. Icon and colour per type: `file_symbol` (app.rs)
+  exists; unfolded at first if an export is the active tab. Icon and colour per type: `file_symbol` (app/tree.rs)
   + `icons::file_color` (`Symbol::SpritesFile/FontFile/BitmapFile/MusicFile`, SVGs `assets/icons/file-<kind>.svg`).
 - `document.rs`: `Document::asset: Option<AssetEditor>`, `from_asset`, delegating `save/reload/
   is_dirty/label/set_path`. `text` is empty for assets.
@@ -157,8 +160,10 @@ Integration (other files):
   so the tab dot only appears during a stroke/typing or after a failed save. Closing a tab / guarded
   actions call `save_assets`. After a write app.rs calls `refresh_tree()` so exports show in the tree.
 - **Undo**: `Undo<T>` stores whole cloned states (sheet / font / picture / music). `change(|e| ...)` pushes then
-  mutates (sprite/font); grid strokes push once at `input.started`; music pushes `before` when a frame
-  changed the model and `editing` was false. Ctrl+Z is read by `undo_requested(ui)` only if
+  mutates (sprite/font); grid strokes push once, at the first pixel changed (`stroke_kept`); music pushes `before` when a frame
+  changed the model and `editing` was false. `push` forgets what was undone; a change that is not a step
+  (name of a sprite, options of the preview) calls `forget_undone`. Each editor has `step_history(step)`, which must keep
+  its selection inside the new state (the buttons act in the middle of a frame). Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z are read by `step_requested(ui)` only if
   `context.keyboard` (no dialog, C64 does not own the keyboard) and no text field has focus.
 - **Two areas** (decision 0040): a file shown in two areas has one `AssetEditor` per area (`Document::use_view`, `AssetEditor::duplicate`); after a save, the other one reloads (`revision`, `follow`). `context.keyboard` is only true in the focused area.
 - **Tab model** (decision 0045): the asset editor replaces the text view; all text-only commands use
@@ -201,7 +206,7 @@ Integration (other files):
    `tool_row` of the editor. For both editors: a `Transform` variant + entry in `transform_buttons` + arm in each `tool_row`. Applying goes through `self.change(|e| ...)` so it is undoable and
    returns `EditorAction::Save`.
 3. For a tool that needs the pointer (line, fill): add a mode field to the editor struct + `new()`, and use
-   `GridInput` (`paint`, `started`, `released`, `hover`) from `Grid::show`; push undo once on `started`; bump
+   `GridInput` (`paint`, `started`, `released`, `hover`) from `Grid::show`; push undo once per stroke (`stroke_kept`); bump
    `self.version` per changed cell; return `Save` on `released` (copy how the sprite painting loop works).
 4. New texts: `tr!("...")` + entry in `c64-i18n/locales/fr/editors-help.toml`; run `cargo test -p c64-i18n`.
 5. Selection, copy/paste, Erase and import already exist (decision 0045): a tool that works on an area
@@ -217,7 +222,7 @@ Follow the four existing ones; touch, in order:
    constants, never `.const`). Add a round-trip test like `save_load_and_exports`.
 2. `assets/mod.rs`: `pub mod <kind>;` (and update the module doc comment).
 3. `asset_ui.rs`: add the extension to `is_asset`; variant in `enum Editor`; a `<Kind>Editor` struct with
-   `new(model)`, `version`, `undo: Undo<Model>`, `ui(...) -> EditorAction`; then extend EVERY `match` on
+   `new(model)`, `version`, `undo: Undo<Model>`, `step_history`, `ui(..., step, ...) -> EditorAction`; then extend EVERY `match` on
    `Editor`: `AssetEditor::open` (empty file -> `Default`), `save` (also returns the `auto_export`
    flag), `export` (asm + bin), `reload`, `accept_disk`, `label` (a `tr!` name), `ui` (version-diff for `dirty`),
    plus a `#[cfg(test)] fn <kind>_mut`. Put the export buttons with `export_tools(ui, &mut model.auto_export,
@@ -229,14 +234,14 @@ Follow the four existing ones; touch, in order:
    the type its own icon: draw `assets/icons/file-<kind>.svg` (monochrome white, full 100×100 box, bold
    shape readable at 14 px), add it to `SVG_FILES`, a `Symbol::<Kind>File` variant + `files()` arm, a
    fixed colour in `icons::file_color` (distinct from blue ASM, green BAS, magenta sprites, amber font, red bitmap,
-   teal music; must read on dark and light), and the extension arm in `file_symbol` (app.rs).
+   teal music; must read on dark and light), and the extension arm in `file_symbol` (app/tree.rs).
 6. French entries (editors-help.toml for editor texts, ide-core.toml for menu), then `cargo test -p c64-i18n`.
 7. Tests: unit test as above, extend `empty_files_become_new_assets_and_save_exports` in `asset_ui.rs`, and
    if it affects what a program sees, a screen/memory check like `sprite_and_font_from_editors_on_screen`
    in `cycle_tests.rs` (needs c64.toml with KickAss jar + ROMs, else it prints SKIPPED).
 8. Decision record `docs/decisions/NNNN-<slug>.md` (next number, English) stating file format, export, limits, listed in
    `docs/decisions/README.md`; describe the editor in `features.md` and remove it from `docs/roadmap.md` if listed.
-9. If the editor plays/uses a ROM-like resource, pass it through `AssetContext` (field + `app.rs::editor()`
+9. If the editor plays/uses a ROM-like resource, pass it through `AssetContext` (field + `app/editor.rs::editor()`
    construction), as `chargen` does.
 
 ### 3. Add an export format (e.g. PNG, `.prg` with load address, `.sid`, BASIC DATA lines)
@@ -245,7 +250,7 @@ Follow the four existing ones; touch, in order:
   the new file with `export_paths`-style naming (`with(".ext")` helper in `mod.rs`; add a sibling helper
   and keep the full file name), and return it from `export_paths` (or a sibling list used by `show_tree`
   in app.rs) so the Files panel folds it under the asset instead of listing it beside. Use `write_generated_asm` for text sources so hand-written files are not
-  overwritten; plain `fs::write` for binary files (as the `.bin`).
+  overwritten; `assets::write_file` for binary files (as the `.bin`).
 - If optional: add a persisted option next to `auto_export` (struct field, Saved struct with
   `#[serde(default = ...)]`, button beside `export_tools`, which is shared: change `export_tools` only if
   all editors get it). Update the "Exported {name}.asm and {name}.bin" message (French key too).
@@ -302,7 +307,7 @@ documented convention. Labels read by Rust (`pos`, `row`, `end_pos`, `loop_pos`,
 - Never change `GENERATED_MARK`: users' existing exports would be refused ("not generated by the IDE").
 
 ### 8. Add a setting that the editors read (colors, defaults)
-Put it in `AssetContext` (asset_ui.rs), fill it in `app.rs::editor()` (from `self.emu`/config), read it in the
+Put it in `AssetContext` (asset_ui.rs), fill it in `app/editor.rs::editor()` (from `self.emu`/config), read it in the
 editor. Example: `sid_model` (`self.emu.sid_model()`), pushed to the playback thread with `set_model`.
 
 ## Conventions and pitfalls
@@ -312,7 +317,7 @@ editor. Example: `sid_model` (`self.emu.sid_model()`), pushed to the playback th
   program's job. Sprite `.bin` is 64 bytes per sprite (byte 64 = colour | 0x80 multicolor; VIC ignores it).
 - Sprite pixel model is mode independent (sources 0-3); multicolor bit pairs are 00,10,01,11 for sources
   0..3. Switching mode reinterprets bytes, never converts. Multicolor width is 12 cells.
-- Import dialogs: sprites `bin raw spr png`, font `bin raw 64c png`, bitmap `prg art ocp dd bin png`.
+- Import dialogs: sprites `bin raw spr png`, font `bin raw 64c png`, bitmap `prg art ocp dd koa kla bin png`.
 - Font: 1 to 256 chars on load, else error; the font's pixel sources differ from the sprite bit pairs (ink =
   11, mc1 = 01, mc2 = 10, as the VIC-II reads characters). Expansion and animation of sprites are preview
   only, never exported. Music patterns are always stored as
@@ -350,7 +355,7 @@ editor. Example: `sid_model` (`self.emu.sid_model()`), pushed to the playback th
 ## Related decisions (`docs/decisions/`)
 
 - `0045-sprite-and-font-editors.md`: Sprite and font editors
-- `0046-bitmap-editor.md`: Hires bitmap editor
+- `0046-bitmap-editor.md`: Bitmap editor
 - `0047-music-editor.md`: SID tracker
 - `0010-sid.md`: SID
 - `0011-pal-and-ntsc.md`: PAL and NTSC

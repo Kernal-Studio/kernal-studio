@@ -1,8 +1,8 @@
-//! Constants and labels given a value in the KickAss sources (`.const`,
-//! `.label`). The symbol file of a build has no constants, and only exists
+//! Names defined in the KickAss sources, and the value of those that have one
+//! (`.const`, `.label`). The symbol file of a build has no constants, and only exists
 //! after a build.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use c64_debug::SymbolTable;
@@ -44,7 +44,7 @@ impl Source {
                     .or_insert(Definition {
                         expr,
                         scope: found.scope,
-                        is_label: found.is_label,
+                        is_label: found.kind == NameKind::Label,
                     });
             }
         });
@@ -52,12 +52,52 @@ impl Source {
     }
 }
 
+/// What a name of a source is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameKind {
+    Label,
+    Constant,
+    Variable,
+    Macro,
+    Function,
+    PseudoCommand,
+    Namespace,
+}
+
+/// A name of a source, as the completion needs it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Name {
+    /// Scopes it is defined in, from the outermost one (`{n}`: without a name).
+    pub scope: Vec<String>,
+    pub name: String,
+    pub kind: NameKind,
+    /// As written after `.const` and `.label`.
+    pub value: Option<String>,
+}
+
+/// Names defined in a source, each one once.
+pub fn names(tokens: &[Token], text: &str) -> Vec<Name> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    walk(tokens, text, usize::MAX, |name, found| {
+        if seen.insert(full_name(&found.scope, name)) {
+            out.push(Name {
+                name: name.to_owned(),
+                scope: found.scope,
+                kind: found.kind,
+                value: found.expr,
+            });
+        }
+    });
+    out
+}
+
 /// A name defined in a source, met by `walk`.
 struct Found {
     /// Value of `.const` and `.label`; `None` for the other definitions.
     expr: Option<String>,
     scope: Vec<String>,
-    is_label: bool,
+    kind: NameKind,
     /// Bytes of the name in the text.
     at: Range<usize>,
 }
@@ -131,7 +171,7 @@ fn walk(
                     Found {
                         expr: None,
                         scope: scope.clone(),
-                        is_label: true,
+                        kind: NameKind::Label,
                         at: range_in(text, name),
                     },
                 );
@@ -145,7 +185,7 @@ fn walk(
                         Found {
                             expr: None,
                             scope: scope.clone(),
-                            is_label: false,
+                            kind: NameKind::Namespace,
                             at: range_in(text, name),
                         },
                     );
@@ -160,7 +200,12 @@ fn walk(
                         Found {
                             expr: None,
                             scope: scope.clone(),
-                            is_label: false,
+                            kind: match word {
+                                ".var" => NameKind::Variable,
+                                ".macro" => NameKind::Macro,
+                                ".function" => NameKind::Function,
+                                _ => NameKind::PseudoCommand,
+                            },
                             at: range_in(text, name),
                         },
                     );
@@ -176,7 +221,11 @@ fn walk(
                         Found {
                             expr: Some(expr.trim().to_owned()),
                             scope: scope.clone(),
-                            is_label: word == ".label",
+                            kind: if word == ".label" {
+                                NameKind::Label
+                            } else {
+                                NameKind::Constant
+                            },
                             at: range_in(text, name),
                         },
                     );

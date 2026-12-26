@@ -32,10 +32,6 @@ impl SymbolTable {
         table
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.by_name.is_empty()
-    }
-
     /// Name of the label at this exact address.
     pub fn label_at(&self, addr: u16) -> Option<&str> {
         self.labels.get(&addr).map(|names| names[0].as_str())
@@ -97,18 +93,6 @@ impl SymbolTable {
     /// Value of a symbol (label or constant).
     pub fn value_of(&self, name: &str) -> Option<u16> {
         self.by_name.get(name).copied()
-    }
-
-    /// Names starting with `prefix` (completion), sorted.
-    pub fn names_starting_with(&self, prefix: &str) -> Vec<(&str, u16)> {
-        let mut out: Vec<_> = self
-            .by_name
-            .iter()
-            .filter(|(n, _)| n.starts_with(prefix))
-            .map(|(n, &v)| (n.as_str(), v))
-            .collect();
-        out.sort();
-        out
     }
 }
 
@@ -174,6 +158,5 @@ mod tests {
         assert_eq!(t.resolve("big"), None);
         assert_eq!(t.resolve("nowhere"), None);
         assert_eq!(t.resolve(""), None);
-        assert_eq!(t.names_starting_with("co"), vec![("colors", 0x0826)]);
     }
 }

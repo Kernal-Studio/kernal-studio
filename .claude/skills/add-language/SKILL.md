@@ -28,5 +28,7 @@ English is the source language; French is the first translation. To add a langua
 6. Check the interface in the new language under Xvfb (`DISPLAY=:99`) with
    `[ide] language = "de"`: truncated texts, layouts, menus.
 7. Mention the language in `README.md` and `features.md`.
+8. Translate the manual of the application and take its screenshots: skill `user-manual`, recipe
+   "A language".
 
 Follow the `translate` skill for style and for the rules on what is not translated.

@@ -59,11 +59,10 @@ pub fn ellipse(a: Point, b: Point, filled: bool) -> Vec<Point> {
         .collect()
 }
 
-/// `points` drawn with a round pen of `size` pixels, each pixel once.
-pub fn with_pen(points: &[Point], size: u32) -> Vec<Point> {
-    let size = size.max(1) as i32;
-    let start = -((size - 1) / 2);
-    let pen = ellipse((start, start), (start + size - 1, start + size - 1), true);
+/// `points` drawn with a round pen of `w` × `h` pixels, each pixel once.
+pub fn with_pen(points: &[Point], (w, h): (i32, i32)) -> Vec<Point> {
+    let (left, top) = (-((w - 1) / 2), -((h - 1) / 2));
+    let pen = ellipse((left, top), (left + w - 1, top + h - 1), true);
     let mut seen = std::collections::HashSet::new();
     points
         .iter()
@@ -73,9 +72,10 @@ pub fn with_pen(points: &[Point], size: u32) -> Vec<Point> {
 }
 
 /// `to` moved so that the shape started at `from` is a square or a circle, or
-/// the line horizontal, vertical or diagonal.
-pub fn constrained(from: Point, to: Point, is_line: bool) -> Point {
-    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+/// the line horizontal, vertical or diagonal, on the screen where a pixel is
+/// `pixel_width` times as wide as high.
+pub fn constrained(from: Point, to: Point, is_line: bool, pixel_width: i32) -> Point {
+    let (dx, dy) = ((to.0 - from.0) * pixel_width, to.1 - from.1);
     if is_line && dx.abs() > 2 * dy.abs() {
         return (to.0, from.1);
     }
@@ -84,7 +84,10 @@ pub fn constrained(from: Point, to: Point, is_line: bool) -> Point {
     }
     let side = dx.abs().max(dy.abs());
     let sign = |d: i32| if d < 0 { -1 } else { 1 };
-    (from.0 + side * sign(dx), from.1 + side * sign(dy))
+    (
+        from.0 + side / pixel_width * sign(dx),
+        from.1 + side * sign(dy),
+    )
 }
 
 #[cfg(test)]
@@ -106,16 +109,23 @@ mod tests {
         assert!(ellipse((0, 0), (9, 5), true).contains(&(5, 3)));
         assert_eq!(ellipse((4, 4), (4, 4), false), [(4, 4)]);
 
-        assert_eq!(with_pen(&[(3, 3)], 1), [(3, 3)]);
-        assert_eq!(with_pen(&[(3, 3)], 2).len(), 4);
-        assert_eq!(with_pen(&[(3, 3), (4, 3)], 2).len(), 6, "no pixel twice");
+        assert_eq!(with_pen(&[(3, 3)], (1, 1)), [(3, 3)]);
+        assert_eq!(with_pen(&[(3, 3)], (2, 2)).len(), 4);
+        assert_eq!(
+            with_pen(&[(3, 3), (4, 3)], (2, 2)).len(),
+            6,
+            "no pixel twice"
+        );
     }
 
     #[test]
     fn constrained_ends() {
-        assert_eq!(constrained((0, 0), (10, 3), true), (10, 0));
-        assert_eq!(constrained((0, 0), (1, -9), true), (0, -9));
-        assert_eq!(constrained((0, 0), (10, -8), true), (10, -10));
-        assert_eq!(constrained((5, 5), (1, 7), false), (1, 9));
+        assert_eq!(constrained((0, 0), (10, 3), true, 1), (10, 0));
+        assert_eq!(constrained((0, 0), (1, -9), true, 1), (0, -9));
+        assert_eq!(constrained((0, 0), (10, -8), true, 1), (10, -10));
+        assert_eq!(constrained((5, 5), (1, 7), false, 1), (1, 9));
+        // Wide pixels: half as many across.
+        assert_eq!(constrained((0, 0), (5, 3), false, 2), (5, 10));
+        assert_eq!(constrained((0, 0), (1, 8), false, 2), (4, 8));
     }
 }

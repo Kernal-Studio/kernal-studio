@@ -292,6 +292,7 @@ impl ProjectSearch {
     pub fn unload(&mut self) {
         self.sources.clear();
         self.results.clear();
+        self.query.clear();
     }
 
     pub fn is_replacing(&self) -> bool {
@@ -316,7 +317,7 @@ impl ProjectSearch {
 
     /// Searches `query`, unless it was the last one searched.
     pub fn search(&mut self, query: &str) {
-        if query != self.query || self.results.is_empty() && !query.is_empty() {
+        if query != self.query {
             self.query = query.to_owned();
             self.run();
         }

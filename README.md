@@ -57,6 +57,12 @@ for itself until that shortcut is turned off in System Settings > Keyboard.
 
 > The Windows and macOS packages have not been tried on real machines yet. Reports are welcome.
 
+### Updates
+
+**Help > About Kernal Studio** checks for a newer version, installs it in place of the current one and
+restarts. It can also check at each start. A program built from the sources is updated from the
+sources.
+
 ## First start
 
 1. **Give the ROMs.** The emulator needs the ROMs of the machine, which are copyrighted and not

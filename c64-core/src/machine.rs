@@ -31,7 +31,6 @@ impl Machine {
         }
     }
 
-    /// Name in text files (`c64`, `c128`).
     /// Symbols a build defines for this machine (decision 0022): its name,
     /// and `TED` for the C16 and the Plus/4, which run the same programs.
     pub fn build_symbols(self) -> &'static [&'static str] {
@@ -43,22 +42,9 @@ impl Machine {
         }
     }
 
-    pub fn key(self) -> &'static str {
-        match self {
-            Machine::C64 => "c64",
-            Machine::C128 => "c128",
-            Machine::C16 => "c16",
-            Machine::Plus4 => "plus4",
-        }
-    }
-
     /// A machine built around the TED (C16, Plus/4).
     pub fn has_ted(self) -> bool {
         matches!(self, Machine::C16 | Machine::Plus4)
-    }
-
-    pub fn from_key(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|m| m.key() == key)
     }
 }
 
@@ -133,18 +119,5 @@ impl Machine {
                 txtptr: 0x3b,
             },
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keys_round_trip() {
-        for m in Machine::ALL {
-            assert_eq!(Machine::from_key(m.key()), Some(m));
-        }
-        assert_eq!(Machine::default(), Machine::C64);
     }
 }

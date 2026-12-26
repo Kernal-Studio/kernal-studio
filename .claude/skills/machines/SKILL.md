@@ -5,6 +5,8 @@ description: Map and recipes for the machines Kernal Studio emulates besides the
 
 # Machines: C64, C128, C16, Plus/4
 
+`app.rs` below stands for `IdeApp`: `c64-ide/src/app.rs` and its modules `c64-ide/src/app/*.rs` (which function is where: skill `ide-ui`).
+
 One machine type for all: `C64 {cpu, mem}`. What a machine adds lives in `Memory`:
 `c128: Option<Box<C128>>`, `ted: Option<Box<TedPart>>`, `d1551: Option<D1551Slot>`. The C128 is a C64 with
 more; a TED machine replaces the C64's chips, which stay in `Memory` and are not ticked.

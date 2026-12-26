@@ -486,8 +486,8 @@ impl DocsPage {
                 cancel = ui.button(tr!("Cancel")).clicked();
             });
             if ok && let Some(i) = self.import.take() {
-                let result =
-                    std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&target, &i.bytes));
+                let result = std::fs::create_dir_all(dir)
+                    .and_then(|_| crate::safe_write::write_atomic(&target, &i.bytes));
                 match result {
                     Ok(()) => self.done(tr!("Imported {file}.", file = file_name(&target)), true),
                     Err(e) => self.done(

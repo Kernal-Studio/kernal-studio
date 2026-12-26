@@ -52,6 +52,7 @@ user's configuration folder if there is none. Uninstalling keeps the configurati
 
 ### CI and releases
 
+- `.github/workflows/manual.yml`: what a pull request makes out of date in the manual, as a warning
 - `.github/workflows/ci.yml`: clippy and tests on the three systems, for each pull request
   or by hand. The ROMs and KickAss are not there: the tests that
   need them are skipped.
@@ -69,7 +70,7 @@ on AlmaLinux 10 and Fedora 45.
 - The Windows and macOS packages have not been tried on real machines. To check there: start
   from the desktop, display, sound, gamepads, file dialogs, trash, AZERTY keyboard and fire key,
   builds in a folder with spaces and accents, clickable errors and breakpoints, Git without
-  flashing consoles, settings kept after a restart.
+  flashing consoles, settings kept after a restart, updating from the About window (decision 0004).
 - Distributions without glibc (Alpine) are not supported. Without FUSE (containers), the
   AppImage runs with `--appimage-extract-and-run`. It does not add itself to the applications
   menu.

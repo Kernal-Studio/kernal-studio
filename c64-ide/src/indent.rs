@@ -234,6 +234,15 @@ pub fn backspace(text: &mut String, cursor: usize, width: usize) -> Option<usize
     Some(cursor - n)
 }
 
+/// Whether Backspace is an ordinary one after `before` others that were: there
+/// is still a character to delete after the indentation. Only knows ASCII, where
+/// each one deletes a single character.
+pub fn plain_backspace(text: &str, cursor: usize, before: usize) -> bool {
+    let a = byte_of(text, cursor);
+    let line = &text[line_start(text, a)..a];
+    line.is_ascii() && line.trim_start_matches(' ').len() > before
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

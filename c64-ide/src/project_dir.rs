@@ -44,7 +44,7 @@ fn ensure(root: &Path) -> io::Result<()> {
     fs::create_dir_all(&dir)?;
     let ignore = dir.join(".gitignore");
     if !ignore.exists() {
-        fs::write(ignore, GITIGNORE)?;
+        crate::safe_write::write_atomic(&ignore, GITIGNORE.as_bytes())?;
     }
     Ok(())
 }
@@ -113,7 +113,7 @@ fn to_toml<T: Serialize>(values: &T) -> Result<String, String> {
 
 fn write_text(root: &Path, name: &str, text: &str) -> Result<(), String> {
     ensure(root)
-        .and_then(|()| fs::write(file(root, name), text))
+        .and_then(|()| crate::safe_write::write_atomic(&file(root, name), text.as_bytes()))
         .map_err(|e| {
             tr!(
                 "Cannot write {file}: {error}",

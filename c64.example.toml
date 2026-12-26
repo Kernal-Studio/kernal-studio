@@ -54,6 +54,7 @@ vice_carts = "/path/to/test-resources/vice-carts"
 # (8 to 40, 14 by default).
 # [editor]
 # tab_width = 4
+# completion = false # no suggestions while typing (Ctrl+Shift+Space still shows them)
 # font = "DejaVu Sans Mono"
 # font_size = 14
 
@@ -79,6 +80,14 @@ vice_carts = "/path/to/test-resources/vice-carts"
 # (Emulator ▸ Volume, emulator and music editor, default 100).
 # muted = true
 # volume = 80
+
+# CRT effect of the emulated screens, in percent (File ▸ Settings ▸ Emulator ▸ Screen).
+# [crt]
+# enabled = true      # default: false
+# scanlines = 75      # darkness of the gaps between the lines
+# beam_width = 30     # thickness of the lines
+# curvature = 30      # 0: flat screen
+# color_bleed = 30    # colors spilling to the side, as with a composite cable
 
 # Joysticks: input of each port and PC keys (egui names: ArrowUp, W,
 # ControlRight, Space…). Adjustable in the IDE (Joystick panel, File ▸ Settings).
@@ -144,6 +153,7 @@ vice_carts = "/path/to/test-resources/vice-carts"
 # accent = "#5a52e8"     # colour of what is active (menus, tab, selection); File ▸ Settings ▸ Appearance ▸ Interface
 # system_title_bar = true # title bar of the system above the menus (default: title bar of the IDE)
 # hamburger_menu = true   # menus inside the hamburger button of the title bar of the IDE (default: no such button, plain menus)
+# check_updates = true    # look for a newer version at each start (default: only from Help ▸ About Kernal Studio)
 # recent_projects = ["/path/to/MyGame"]
 # Toolbar groups (File ▸ Settings ▸ Appearance ▸ Toolbar): the hidden ones among those
 # shown by default, the shown ones among those hidden by default ("video").

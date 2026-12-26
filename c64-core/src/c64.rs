@@ -70,10 +70,6 @@ impl C64 {
         }
     }
 
-    /// Changes the computer (C64, C128, C16 or Plus/4) and resets it, as
-    /// when changing computers. The C128 needs its four ROMs, the C16 and
-    /// Plus/4 their KERNAL and BASIC: without them the machine stays as it
-    /// is and the error names the missing ones.
     /// RAM of a C16: 16 KB, or 32 or 64 KB with a memory expansion (other
     /// sizes: 16). Restarts the machine when it changes; nothing on another
     /// machine.
@@ -97,6 +93,10 @@ impl C64 {
         self.mem.ted.as_deref().map_or(64, |t| t.ram_size())
     }
 
+    /// Changes the computer (C64, C128, C16 or Plus/4) and resets it, as
+    /// when changing computers. The C128 needs its four ROMs, the C16 and
+    /// Plus/4 their KERNAL and BASIC: without them the machine stays as it
+    /// is and the error names the missing ones.
     pub fn set_machine(&mut self, machine: crate::Machine) -> Result<(), String> {
         if machine == self.mem.machine() {
             return Ok(());
@@ -214,20 +214,6 @@ impl C64 {
 
     pub fn peek(&self, addr: u16) -> u8 {
         self.mem.peek(addr)
-    }
-
-    /// Executes at most `max_cycles` cycles, stopping **before** the
-    /// instruction at a breakpoint. With `skip_first`, the breakpoint at the
-    /// starting PC is ignored (to resume from a stop). Returns the address
-    /// of the breakpoint hit.
-    pub fn run_until_break(
-        &mut self,
-        max_cycles: u64,
-        breakpoints: &std::collections::HashSet<u16>,
-        skip_first: bool,
-    ) -> Option<u16> {
-        self.run_until(max_cycles, skip_first, |c| breakpoints.contains(&c.cpu.pc))
-            .then_some(self.cpu.pc)
     }
 
     /// Executes instructions as long as `stop` (called before each
@@ -551,15 +537,18 @@ mod tests {
         c64.mem.ram[0xc000..0xc005].copy_from_slice(&[0xe8, 0xe8, 0x4c, 0x00, 0xc0]);
         c64.cpu.pc = 0xc000;
         c64.cpu.x = 0;
-        let bps = std::collections::HashSet::from([0xc001]);
-        assert_eq!(c64.run_until_break(1000, &bps, false), Some(0xc001));
+        let run = |c64: &mut C64, cycles, skip_first| {
+            c64.run_until(cycles, skip_first, |c| c.cpu.pc == 0xc001)
+                .then_some(c64.cpu.pc)
+        };
+        assert_eq!(run(&mut c64, 1000, false), Some(0xc001));
         assert_eq!(c64.cpu.x, 1);
         // Without skip_first we stay put; with it, we go around once more.
-        assert_eq!(c64.run_until_break(1000, &bps, false), Some(0xc001));
+        assert_eq!(run(&mut c64, 1000, false), Some(0xc001));
         assert_eq!(c64.cpu.x, 1);
-        assert_eq!(c64.run_until_break(1000, &bps, true), Some(0xc001));
+        assert_eq!(run(&mut c64, 1000, true), Some(0xc001));
         assert_eq!(c64.cpu.x, 3);
         // No breakpoint: the budget runs out.
-        assert_eq!(c64.run_until_break(100, &Default::default(), false), None);
+        assert!(!c64.run_until(100, false, |_| false));
     }
 }

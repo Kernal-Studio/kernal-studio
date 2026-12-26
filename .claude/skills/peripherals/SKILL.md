@@ -5,6 +5,8 @@ description: Map of everything plugged into the emulated machine and of the host
 
 # Peripherals: drive, tape, cartridge, images, keyboard, joystick, audio, video
 
+`app.rs` below stands for `IdeApp`: `c64-ide/src/app.rs` and its modules `c64-ide/src/app/*.rs` (which function is where: skill `ide-ui`).
+
 Paths are relative to the repository root (`c64-core/`, `c64-ide/`, `tests/`). Project rules (English only,
 `tr!` + French catalog, GUI under Xvfb `DISPLAY=:99`, decision records) are in `CLAUDE.md`; for catalog work use the
 `translate` skill, for VICE comparisons the `improve-emulation` skill, for the C128 and TED machines the `machines` skill.
@@ -269,7 +271,7 @@ Copy the datasette `Save the tape as...` / `TapeKey` path or the cartridge `Take
 3. If it needs a file dialog or message: `EmuAction::Xxx` in `emu_ui.rs`, a `pub fn xxx_dialog(&self)` on `EmuView`
    using `crate::centering::file_dialog()`, and a branch in the `for action in std::mem::take(&mut self.emu_actions)`
    loop in `app.rs` (set `self.status = Some(msg)` on error). Pure commands call `self.emu.send(..)` directly.
-4. Menu: `app.rs` `emulator_menu` (`m.item(Item::new(tr!("..")).enabled(..).hover(..))` inside `m.submenu(..)`). Toolbar: the matching group block in `app.rs` (`begin(ui)`, `button(..)`
+4. Menu: `app/menus.rs` `emulator_menu` (`m.item(Item::new(tr!("..")).enabled(..).hover(..))` inside `m.submenu(..)`). Toolbar: the matching group block in `app.rs` (`begin(ui)`, `button(..)`
    / `toggle(..)`) and, for a new group, `ToolbarGroup` in `toolbar.rs` (`ALL`, key, label, help) + an icon in
    `icons.rs`/assets (decisions 0044, 0041).
 5. `EmuView::send` marks `debug_requested` / `launch_requested` for commands that start execution: add the variant
@@ -289,7 +291,7 @@ Copy the datasette `Save the tape as...` / `TapeKey` path or the cartridge `Take
   entry in `config::write_joystick` (default values omitted from the file), `PAD_KEY_NAMES`/`KEY_NAMES` if it is
   an action, UI in `settings_ui.rs` (`joystick_keys`, `gamepad_controls`; `joystick_changed()` decides whether
   the settings window reports a change; applied through `EmuView::apply_joystick`) and in `joystick_panel`.
-- Mouse, paddles and autofire exist (decision 0016): `screen_body` records `EmuView::pointer` (C64 pixels, buttons) when a port uses the pointer, `update_joysticks` feeds `Mixer` and `PointerDevices`. New source: extend `Sources` + `Mixer::combine` (OR per port), collect it in
+- Mouse, paddles and autofire exist (decision 0016): `screen_image` records `EmuView::pointer` (C64 pixels, through `Crt::picture_pos` which undoes the curvature; buttons) when a port uses the pointer, `update_joysticks` feeds `Mixer` and `PointerDevices`. New source: extend `Sources` + `Mixer::combine` (OR per port), collect it in
   `EmuView::update_joysticks`; add a unit test like `sources_add_up_on_their_ports`. Potentiometers go through `Command::Pots(port, Option<[u8; 2]>)` to `Keyboard::set_pots`. Joystick bits go to `Keyboard::set_joystick`; the core is unchanged by new host sources.
 - Keyboard layout changes: `keymap.rs` `special` (non-text keys) / `held_char` / `KeyCapture::update`; update the
   table at the top of `keymap.rs` and README. Tests at the bottom of `keymap.rs` (events built with `key()`).

@@ -65,6 +65,7 @@ enum Page {
     Toolbar,
     Emulator,
     Machine,
+    Screen,
     Roms,
     C128Roms,
     TedRoms,
@@ -88,6 +89,7 @@ const TREE: &[(Page, &[Page])] = &[
         Page::Emulator,
         &[
             Page::Machine,
+            Page::Screen,
             Page::Roms,
             Page::C128Roms,
             Page::TedRoms,
@@ -109,6 +111,7 @@ impl Page {
             Page::Toolbar => tr!("Toolbar"),
             Page::Emulator => tr!("Emulator"),
             Page::Machine => tr!("Machine"),
+            Page::Screen => tr!("Screen"),
             Page::Roms => tr!("C64 ROMs"),
             Page::C128Roms => tr!("C128 ROMs"),
             Page::TedRoms => tr!("C16 and Plus/4 ROMs"),
@@ -160,6 +163,11 @@ impl Page {
             Page::Keyboard => tr!("keys mapping positional layout games qwerty azerty"),
             Page::Toolbar => tr!("icons buttons groups hide show datasette tape drive disk"),
             Page::Machine => tr!("video standard pal ntsc 50 60 hz europe america sid 6581 8580"),
+            Page::Screen => {
+                tr!(
+                    "crt effect scanlines beam lines curvature color bleed composite monitor tube television"
+                )
+            }
             Page::Tools => tr!("check version java kickass vice"),
             Page::ViceTests => tr!("download test files github"),
             Page::Docs => tr!("help manual pack ksdoc download import font size text"),
@@ -217,6 +225,8 @@ pub struct SettingsWindow {
     /// Tab width of the editor (section `[editor]`).
     tab_width: usize,
     saved_tab_width: usize,
+    completion: bool,
+    saved_completion: bool,
     /// Fonts of the editor and of the documentation (shown live).
     fonts: Fonts,
     saved_fonts: Fonts,
@@ -228,6 +238,9 @@ pub struct SettingsWindow {
     /// Default SID model (section `[emulator]`).
     sid_model: c64_core::sid::SidModel,
     saved_sid_model: c64_core::sid::SidModel,
+    /// CRT effect being adjusted (shown live) and the saved one (section `[crt]`).
+    crt: crate::crt::Crt,
+    saved_crt: crate::crt::Crt,
     /// Joystick keys (up, down, left, right, fire, second button).
     joy_keys: [egui::Key; 6],
     saved_joy_keys: [egui::Key; 6],
@@ -281,6 +294,8 @@ impl Default for SettingsWindow {
             saved_toolbar_hidden: Vec::new(),
             tab_width: crate::indent::DEFAULT_TAB_WIDTH,
             saved_tab_width: crate::indent::DEFAULT_TAB_WIDTH,
+            completion: true,
+            saved_completion: true,
             fonts: Default::default(),
             saved_fonts: Default::default(),
             font_filter: String::new(),
@@ -288,6 +303,8 @@ impl Default for SettingsWindow {
             saved_video: c64_core::VideoStandard::Pal,
             sid_model: Default::default(),
             saved_sid_model: Default::default(),
+            crt: Default::default(),
+            saved_crt: Default::default(),
             joy_keys: crate::joystick::DEFAULT_KEYS,
             saved_joy_keys: crate::joystick::DEFAULT_KEYS,
             joy_pad: PadMapping::default(),
@@ -355,12 +372,16 @@ impl SettingsWindow {
         self.saved_toolbar_hidden = self.toolbar_hidden.clone();
         self.tab_width = config::read_tab_width(path);
         self.saved_tab_width = self.tab_width;
+        self.completion = config::read_completion(path);
+        self.saved_completion = self.completion;
         self.fonts = config::read_fonts(path);
         self.saved_fonts = self.fonts.clone();
         self.video = config::read_video(path);
         self.saved_video = self.video;
         self.sid_model = config::read_sid_model(path);
         self.saved_sid_model = self.sid_model;
+        self.crt = config::read_crt(path);
+        self.saved_crt = self.crt;
         self.keyboard = config::read_keyboard(path);
         self.saved_keyboard = self.keyboard.clone();
         let joystick = config::read_joystick(path);
@@ -409,9 +430,11 @@ impl SettingsWindow {
             || self.language != self.saved_language
             || self.toolbar_hidden != self.saved_toolbar_hidden
             || self.tab_width != self.saved_tab_width
+            || self.completion != self.saved_completion
             || self.fonts != self.saved_fonts
             || self.video != self.saved_video
             || self.sid_model != self.saved_sid_model
+            || self.crt != self.saved_crt
             || self.joystick_changed()
             || self.keyboard != self.saved_keyboard
             || self.look != self.saved_look
@@ -429,6 +452,11 @@ impl SettingsWindow {
         self.open.then_some(&self.fonts)
     }
 
+    /// CRT effect being adjusted, shown live while the window is open.
+    pub fn preview_crt(&self) -> Option<crate::crt::Crt> {
+        self.open.then_some(self.crt)
+    }
+
     fn roms_changed(&self) -> bool {
         config::fields()
             .zip(self.values.iter().zip(&self.saved))
@@ -441,12 +469,14 @@ impl SettingsWindow {
             Page::Language => self.language != self.saved_language,
             Page::Editor => {
                 self.tab_width != self.saved_tab_width
+                    || self.completion != self.saved_completion
                     || self.fonts.editor != self.saved_fonts.editor
             }
             Page::Docs => self.fonts.docs != self.saved_fonts.docs,
             Page::Machine => {
                 self.video != self.saved_video || self.sid_model != self.saved_sid_model
             }
+            Page::Screen => self.crt != self.saved_crt,
             Page::Toolbar => self.toolbar_hidden != self.saved_toolbar_hidden,
             Page::Joystick => self.joystick_changed(),
             Page::Keyboard => self.keyboard != self.saved_keyboard,
@@ -518,9 +548,11 @@ impl SettingsWindow {
         if actions.cancel {
             self.values = self.saved.clone();
             self.tab_width = self.saved_tab_width;
+            self.completion = self.saved_completion;
             self.fonts = self.saved_fonts.clone();
             self.video = self.saved_video;
             self.sid_model = self.saved_sid_model;
+            self.crt = self.saved_crt;
             self.toolbar_hidden = self.saved_toolbar_hidden.clone();
             self.joy_keys = self.saved_joy_keys;
             self.joy_pad = self.saved_joy_pad.clone();
@@ -621,9 +653,11 @@ impl SettingsWindow {
         config::write_fields(path, &self.values)
             .and_then(|()| config::write_language(path, self.language))
             .and_then(|()| config::write_tab_width(path, self.tab_width))
+            .and_then(|()| config::write_completion(path, self.completion))
             .and_then(|()| config::write_fonts(path, &self.fonts))
             .and_then(|()| config::write_video(path, self.video))
             .and_then(|()| config::write_sid_model(path, self.sid_model))
+            .and_then(|()| config::write_crt(path, &self.crt))
             .and_then(|()| config::write_toolbar_hidden(path, &self.toolbar_hidden))
             .and_then(|()| {
                 config::write_joystick_controls(path, self.joy_keys, &self.joy_pad, self.joy_rate)
@@ -635,9 +669,11 @@ impl SettingsWindow {
         self.editor_theme.mark_saved();
         self.saved = self.values.clone();
         self.saved_tab_width = self.tab_width;
+        self.saved_completion = self.completion;
         self.saved_fonts = self.fonts.clone();
         self.saved_video = self.video;
         self.saved_sid_model = self.sid_model;
+        self.saved_crt = self.crt;
         self.saved_toolbar_hidden = self.toolbar_hidden.clone();
         self.saved_joy_keys = self.joy_keys;
         self.saved_joy_pad = self.joy_pad.clone();
@@ -888,11 +924,20 @@ impl SettingsWindow {
                         });
                     hint(ui, tr!("The Tab key inserts spaces."));
                 });
+                section(ui, tr!("Completion"), None);
+                indented(ui, |ui| {
+                    ui.checkbox(&mut self.completion, tr!("Suggest words while typing"));
+                    hint(
+                        ui,
+                        tr!("Ctrl+Shift+Space shows the suggestions at any time."),
+                    );
+                });
             }
             Page::Interface => self.interface_page(ui),
             Page::EditorTheme => self.editor_theme.show(ui),
             Page::Toolbar => self.toolbar_page(ui),
             Page::Machine => self.machine_page(ui),
+            Page::Screen => self.screen_page(ui),
             Page::Emulator | Page::Tools | Page::Appearance => {
                 if self.page == Page::Tools {
                     self.probe_section(ui);
@@ -988,7 +1033,7 @@ impl SettingsWindow {
         }
     }
 
-    /// Groups of icons shown in the toolbar.
+    /// Defaults of the machine: video standard, SID model.
     fn machine_page(&mut self, ui: &mut Ui) {
         use c64_core::VideoStandard;
         section(
@@ -1036,6 +1081,80 @@ impl SettingsWindow {
         });
     }
 
+    /// CRT effect of the emulated screens (decision 0051).
+    fn screen_page(&mut self, ui: &mut Ui) {
+        section(
+            ui,
+            tr!("CRT effect"),
+            Some(tr!(
+                "Look of a tube monitor on the emulated screens. Screenshots and videos keep \
+                 the plain picture."
+            )),
+        );
+        indented(ui, |ui| {
+            ui.checkbox(&mut self.crt.enabled, tr!("Show the CRT effect"));
+            ui.add_space(6.0);
+            let default = crate::crt::Crt::default();
+            ui.add_enabled_ui(self.crt.enabled, |ui| {
+                egui::Grid::new("settings-crt")
+                    .num_columns(2)
+                    .spacing([12.0, 8.0])
+                    .show(ui, |ui| {
+                        for (label, help, value) in [
+                            (
+                                tr!("Scanlines:"),
+                                tr!("Darkness of the gaps between the lines"),
+                                &mut self.crt.scanlines,
+                            ),
+                            (
+                                tr!("Beam width:"),
+                                tr!("Thickness of the lines drawn by the beam"),
+                                &mut self.crt.beam_width,
+                            ),
+                            (
+                                tr!("Curvature:"),
+                                tr!("Bulge of the picture; 0 for a flat screen"),
+                                &mut self.crt.curvature,
+                            ),
+                            (
+                                tr!("Color bleed:"),
+                                tr!("Colors spilling over the pixels beside them, as with a \
+                                     composite video cable; not on the 80-column screen"),
+                                &mut self.crt.color_bleed,
+                            ),
+                        ] {
+                            ui.label(label);
+                            ui.add(egui::Slider::new(value, 0..=100).suffix(" %"))
+                                .on_hover_text(help);
+                            ui.end_row();
+                        }
+                    });
+                hint(
+                    ui,
+                    tr!(
+                        "The lines appear once the screen is enlarged to about twice its size, \
+                         and are clearest in full screen."
+                    ),
+                );
+                ui.add_space(8.0);
+                let defaults = crate::crt::Crt {
+                    enabled: self.crt.enabled,
+                    ..default
+                };
+                if ui
+                    .add_enabled(
+                        self.crt != defaults,
+                        egui::Button::new(tr!("Restore the default values")),
+                    )
+                    .clicked()
+                {
+                    self.crt = defaults;
+                }
+            });
+        });
+    }
+
+    /// Groups of icons shown in the toolbar.
     fn toolbar_page(&mut self, ui: &mut Ui) {
         section(
             ui,

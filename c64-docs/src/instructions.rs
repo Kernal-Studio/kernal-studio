@@ -56,25 +56,6 @@ pub enum Mode {
 }
 
 impl Mode {
-    pub const ALL: [Mode; 16] = [
-        Mode::Imp,
-        Mode::Acc,
-        Mode::Imm,
-        Mode::Zp,
-        Mode::Zpx,
-        Mode::Zpy,
-        Mode::Abs,
-        Mode::Abx,
-        Mode::Aby,
-        Mode::Ind,
-        Mode::Izx,
-        Mode::Izy,
-        Mode::Rel,
-        Mode::Zpi,
-        Mode::Iax,
-        Mode::Zpr,
-    ];
-
     /// Size of the instruction in bytes.
     pub fn size(self) -> u8 {
         match self {

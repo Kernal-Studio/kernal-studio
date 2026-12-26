@@ -7,7 +7,7 @@
 //! conversion fails. Only what is invisible is normalized (see
 //! [`normalize`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use crate::authored::{Credit, Meta, sections_of};
@@ -21,6 +21,7 @@ pub fn decompile(packs: &[Pack]) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
     let mut title = BTreeMap::new();
     let mut credit = BTreeMap::new();
     let mut files = Vec::new();
+    let own = own_images(packs);
     for pack in packs {
         let m = &pack.manifest;
         // Each language counts its own versions: they may differ.
@@ -41,16 +42,22 @@ pub fn decompile(packs: &[Pack]) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
         }
         let dir = PathBuf::from(&m.lang);
         if let Some(manual) = &pack.manual {
-            for (name, text) in chapters(manual)? {
+            for (name, mut text) in chapters(manual)? {
+                for image in &own {
+                    text = text.replace(
+                        &format!("](../{IMAGES}/{image})"),
+                        &format!("]({IMAGES}/{image})"),
+                    );
+                }
                 files.push((dir.join(name), text.into_bytes()));
             }
         }
         for (name, data) in &pack.images {
-            let path = PathBuf::from(IMAGES).join(name);
-            match files.iter().find(|(p, _)| *p == path) {
-                None => files.push((path, data.clone())),
-                Some((_, other)) if other == data => {}
-                Some(_) => return Err(format!("image {name} differs between languages")),
+            let shared = PathBuf::from(IMAGES).join(name);
+            if own.contains(name) {
+                files.push((dir.join(shared), data.clone()));
+            } else if !files.iter().any(|(p, _)| *p == shared) {
+                files.push((shared, data.clone()));
             }
         }
         if let Some(memory) = &pack.memory {
@@ -77,6 +84,17 @@ pub fn decompile(packs: &[Pack]) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
     let text = toml::to_string(&meta).map_err(|e| e.to_string())?;
     files.insert(0, (PathBuf::from("manual.toml"), text.into_bytes()));
     Ok(files)
+}
+
+/// Names of the images that are not the same in every language, such as
+/// screenshots: each language has its own folder for them.
+fn own_images(packs: &[Pack]) -> BTreeSet<&String> {
+    let mut seen = BTreeMap::new();
+    let images = packs.iter().flat_map(|p| &p.images);
+    images
+        .filter(|(name, data)| *seen.entry(*name).or_insert(*data) != *data)
+        .map(|(name, _)| name)
+        .collect()
 }
 
 /// One Markdown file per chapter (section of level 1): `02-getting-started.md`.
@@ -188,7 +206,8 @@ fn block(block: &Block, doc: &str) -> String {
                 let mut line = String::from("|");
                 for cell in row {
                     // A cell is tried alone, in the header of a table.
-                    let cell = minimal(cell, doc, &|t| format!("| {t} |\n|---|"));
+                    let cell =
+                        write_minimal(cell, doc, &[PIPE_IN_CODE], &|t| format!("| {t} |\n|---|"));
                     line += cell
                         .lines()
                         .next()
@@ -212,16 +231,28 @@ fn block(block: &Block, doc: &str) -> String {
 /// first characters of a block (`- `, `1. `, `#`…).
 const SPECIAL: [char; 11] = ['\\', '*', '_', '~', '`', '<', '&', '[', ']', '|', START];
 const START: char = '\0';
+/// Stands for the pipes of the code of a table.
+const PIPE_IN_CODE: char = '\u{1}';
 
 /// Writes inlines in `wrap`, with a backslash only before the kinds of
 /// characters that need one to be read back as they are.
 fn minimal(inlines: &[Inline], doc: &str, wrap: &dyn Fn(&str) -> String) -> String {
+    write_minimal(inlines, doc, &[], wrap)
+}
+
+/// `always`: characters escaped whatever is read back.
+fn write_minimal(
+    inlines: &[Inline],
+    doc: &str,
+    always: &[char],
+    wrap: &dyn Fn(&str) -> String,
+) -> String {
     let parse = |text: &str| {
         sections_of(&format!("# t\n\n{text}\n"), doc)
             .ok()
             .filter(|s| s.len() <= 2)
     };
-    let mut escaped: Vec<char> = SPECIAL.to_vec();
+    let mut escaped: Vec<char> = [&SPECIAL, always].concat();
     let mut text = wrap(&render(inlines, &escaped, doc));
     let wanted = parse(&text);
     for c in SPECIAL {
@@ -240,8 +271,7 @@ fn render(inlines: &[Inline], escaped: &[char], doc: &str) -> String {
     for (i, inline) in inlines.iter().enumerate() {
         let Style { bold, italic, code } = inline.style;
         let mut t = if code {
-            // In a table, a pipe is escaped even in code.
-            code_span(&inline.text)
+            code_span(&inline.text, escaped.contains(&PIPE_IN_CODE))
         } else {
             escape(&inline.text, escaped, i == 0)
         };
@@ -263,7 +293,8 @@ fn render(inlines: &[Inline], escaped: &[char], doc: &str) -> String {
     out
 }
 
-fn code_span(text: &str) -> String {
+/// Code between backquotes. In a table, a pipe is escaped even there.
+fn code_span(text: &str, in_table: bool) -> String {
     let longest = text
         .split(|c| c != '`')
         .map(str::len)
@@ -279,7 +310,12 @@ fn code_span(text: &str) -> String {
     } else {
         ""
     };
-    format!("{fence}{pad}{text}{pad}{fence}").replace('|', "\\|")
+    let span = format!("{fence}{pad}{text}{pad}{fence}");
+    if in_table {
+        span.replace('|', "\\|")
+    } else {
+        span
+    }
 }
 
 fn escape(text: &str, escaped: &[char], first: bool) -> String {
@@ -461,7 +497,13 @@ mod tests {
                 link("there", "6510"),
                 Inline::text(", "),
                 Inline::code("a`b"),
+                Inline::text(" "),
+                Inline::code("a || b"),
             ]),
+            Block::Table {
+                header: true,
+                rows: vec![vec![vec![Inline::code("a || b")]]; 2],
+            },
             Block::Code("  10 PRINT\n\n```\n\tx".into()),
             Block::Code(Code::new("lda #1", Some("asm"))),
         ])];

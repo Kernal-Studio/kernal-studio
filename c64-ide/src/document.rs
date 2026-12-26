@@ -13,6 +13,7 @@ use egui::text::LayoutJob;
 
 use crate::areas::{AreaId, DocId};
 use crate::asset_ui::AssetEditor;
+use crate::build_marks::{FileMarks, Mark};
 use crate::diff::Hunk;
 use crate::folding::{Fold, Folding};
 use crate::help_ui::HelpTab;
@@ -65,8 +66,14 @@ pub struct Document {
     /// Version of the file in the last commit of the branch (HEAD), for the
     /// gutter; `None` outside a repository or for a new file.
     git_base: Option<Arc<String>>,
+    /// `git_base` is to be read, or read again.
+    base_wanted: bool,
     /// Differences with `git_base`, recomputed when the text changes.
     diff_cache: Option<(u64, Arc<Vec<Hunk>>)>,
+    /// Errors and warnings of the last build.
+    marks: Option<Arc<FileMarks>>,
+    /// Those of the current text, recomputed when it changes.
+    marks_cache: Option<(u64, Arc<Vec<Mark>>)>,
     /// Date and size of the file when the tab last read or wrote it.
     disk_stamp: Option<Stamp>,
     /// Change on disk waiting for an answer (bar above the text).
@@ -86,6 +93,14 @@ pub fn stamp(path: &Path) -> Option<Stamp> {
 pub enum DiskChange {
     Changed,
     Deleted,
+}
+
+/// What the changes of a tab were made from.
+pub enum Origin<'a> {
+    /// Text read or written last, lines ended by `\n`.
+    Text { text: &'a str, crlf: bool },
+    /// Hash of the file.
+    Asset(Option<u64>),
 }
 
 /// What `Document::check_disk` found.
@@ -118,6 +133,14 @@ impl Document {
             disk_stamp: stamp(path),
             ..Self::without_text(path.to_path_buf())
         })
+    }
+
+    /// Text of a file that is not read, or no longer exists.
+    pub fn with_text(path: &Path, text: String) -> Self {
+        Self {
+            text,
+            ..Self::without_text(path.to_path_buf())
+        }
     }
 
     /// Tab of a sprite, font or music editor.
@@ -157,7 +180,10 @@ impl Document {
             highlight_cache: None,
             tokens_cache: None,
             git_base: None,
+            base_wanted: true,
             diff_cache: None,
+            marks: None,
+            marks_cache: None,
             disk_stamp: None,
             disk_change: None,
         }
@@ -439,6 +465,17 @@ impl Document {
         self.git_base.as_deref().map(String::as_str)
     }
 
+    /// The commit changed: the branch version is to be read again. The former
+    /// one is kept until then.
+    pub fn want_git_base(&mut self) {
+        self.base_wanted = true;
+    }
+
+    /// True once when the branch version is to be read.
+    pub fn take_base_wanted(&mut self) -> bool {
+        std::mem::take(&mut self.base_wanted) && self.is_text()
+    }
+
     pub fn set_git_base(&mut self, base: Option<String>) {
         if self.git_base.as_deref() != base.as_ref() {
             self.git_base = base.map(Arc::new);
@@ -466,6 +503,31 @@ impl Document {
         }
     }
 
+    pub fn set_marks(&mut self, marks: Option<Arc<FileMarks>>) {
+        self.marks = marks;
+        self.marks_cache = None;
+    }
+
+    /// Errors and warnings of the last build whose line did not change since, kept while
+    /// the text does not change.
+    pub fn marks(&mut self) -> Arc<Vec<Mark>> {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let Some(built) = &self.marks else {
+            return Arc::default();
+        };
+        let mut hasher = DefaultHasher::new();
+        self.text.hash(&mut hasher);
+        let hash = hasher.finish();
+        match &self.marks_cache {
+            Some((h, marks)) if *h == hash => marks.clone(),
+            _ => {
+                let marks = Arc::new(built.in_text(&self.text));
+                self.marks_cache = Some((hash, marks.clone()));
+                marks
+            }
+        }
+    }
+
     /// Tokens of the text, kept while it does not change.
     pub fn tokens(&mut self) -> Arc<Vec<Token>> {
         use std::hash::{DefaultHasher, Hash, Hasher};
@@ -484,6 +546,59 @@ impl Document {
 
     pub fn is_dirty(&self) -> bool {
         self.text != self.saved_text || self.assets().any(AssetEditor::is_dirty)
+    }
+
+    /// Asset editor with the unsaved changes.
+    fn dirty_asset(&self) -> Option<&AssetEditor> {
+        self.assets().find(|a| a.is_dirty())
+    }
+
+    /// What the unsaved changes were made from (decision 0050).
+    pub fn origin(&self) -> Origin<'_> {
+        match self.dirty_asset() {
+            Some(asset) => Origin::Asset(asset.disk_hash()),
+            None => Origin::Text {
+                text: &self.saved_text,
+                crlf: self.crlf,
+            },
+        }
+    }
+
+    /// Changes with the unsaved content.
+    pub fn unsaved_hash(&self) -> u64 {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hasher = DefaultHasher::new();
+        match self.dirty_asset() {
+            Some(asset) => (asset.version(), asset.disk_hash()).hash(&mut hasher),
+            None => (&self.text, &self.saved_text).hash(&mut hasher),
+        }
+        hasher.finish()
+    }
+
+    /// Writes the unsaved content elsewhere: the tab keeps its changes.
+    pub fn write_copy(&self, path: &Path) -> Result<(), String> {
+        match self.dirty_asset() {
+            Some(asset) => asset.write_content(path),
+            None => crate::safe_write::write_atomic(path, self.text.as_bytes())
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    /// The text comes from a crash, changed from `base`: as before the crash, the file is
+    /// compared with it.
+    pub fn recover_text(&mut self, base: String, crlf: bool) {
+        self.saved_text = base;
+        self.crlf = crlf;
+        self.disk_stamp = None;
+        self.disk_change = None;
+    }
+
+    /// The same for an asset: takes the unsaved content from `copy`, as an undo step.
+    pub fn recover_asset(&mut self, copy: &Path, hash: Option<u64>) -> Result<(), String> {
+        match &mut self.asset {
+            Some(asset) => asset.recover(copy, hash),
+            None => Ok(()),
+        }
     }
 
     pub fn file_name(&self) -> String {
@@ -520,7 +635,7 @@ impl Document {
                 error = e
             )
         };
-        write_atomic(&self.path, content.as_bytes()).map_err(err)?;
+        crate::safe_write::write_atomic(&self.path, content.as_bytes()).map_err(err)?;
         self.saved_text = self.text.clone();
         self.folds_moved = true;
         self.disk_stamp = stamp(&self.path);
@@ -556,20 +671,6 @@ impl Document {
         }
         (line, col)
     }
-}
-
-/// Writes a file through a temporary one next to it, renamed at the end: an
-/// interrupted write leaves the former content.
-pub fn write_atomic(path: &Path, content: &[u8]) -> std::io::Result<()> {
-    let tmp = path.with_extension(format!(
-        "{}.tmp~",
-        path.extension().and_then(|e| e.to_str()).unwrap_or("")
-    ));
-    let written = fs::write(&tmp, content).and_then(|()| fs::rename(&tmp, path));
-    if written.is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-    written
 }
 
 #[cfg(test)]

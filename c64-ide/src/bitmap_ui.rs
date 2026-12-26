@@ -1,6 +1,10 @@
-//! Hires bitmap editor (decision 0046), shown in a tab like the sprite and font
-//! editors: a view of the picture that zooms and scrolls, drawing tools with
-//! two colours (left and right button), and a preview of the whole picture.
+//! Bitmap editor, hires and multicolour (decision 0046), shown in a tab like the
+//! sprite and font editors: a view of the picture that zooms and scrolls, drawing
+//! tools with two colours (left and right button), and a preview of the whole
+//! picture.
+//!
+//! Points, selection and floating block are in pixels of the picture; zoom and
+//! origin of the view in pixels of the screen, half as wide in multicolour.
 
 use std::path::Path;
 
@@ -8,8 +12,8 @@ use c64_i18n::tr;
 use egui::{Color32, Event, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 
 use crate::asset_ui::{
-    EditorAction, Imported, SC_UNDO, Undo, c64_color, color_combo, color_name, export_tools,
-    pick_import, tool_spacing,
+    EditorAction, Imported, Step, Undo, c64_color, color_combo, color_name, export_tools,
+    history_buttons, pick_import, tool_spacing,
 };
 use crate::assets::bitmap::{self, Bitmap, Clash, HEIGHT, WIDTH};
 use crate::assets::pixels::{Block, CellRect};
@@ -25,17 +29,6 @@ const PIXEL_GRID_ZOOM: f32 = 6.0;
 const CELL_GRID_ZOOM: f32 = 2.0;
 /// Room of the preview beside the picture.
 const SIDE_WIDTH: f32 = WIDTH as f32 + 16.0;
-
-pub const SC_REDO: egui::KeyboardShortcut = egui::KeyboardShortcut::new(Modifiers::COMMAND, Key::Y);
-const SC_REDO_SHIFT: egui::KeyboardShortcut =
-    egui::KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::Z);
-
-/// Ctrl+Y or Ctrl+Shift+Z. To be read before Ctrl+Z, which would take the
-/// second one.
-pub fn redo_requested(ui: &Ui) -> bool {
-    !ui.ctx().egui_wants_keyboard_input()
-        && ui.input_mut(|i| i.consume_shortcut(&SC_REDO_SHIFT) || i.consume_shortcut(&SC_REDO))
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tool {
@@ -114,16 +107,15 @@ pub struct BitmapEditor {
     grid: GridLines,
     /// Selection and pasted block move by whole cells.
     snap: bool,
-    /// Screen points per pixel; `None` until the first display.
+    /// Points per pixel of the C64 screen; `None` until the first display.
     zoom: Option<f32>,
     /// The zoom fits the picture in the tab, until the user changes it.
     fitted: bool,
-    /// Picture position of the top-left corner of the view.
+    /// Position of the top-left corner of the view, on the C64 screen.
     origin: Vec2,
     /// Wheel movement not yet turned into a zoom step.
     wheel: f32,
     undo: Undo<Bitmap>,
-    redo: Undo<Bitmap>,
     gesture: Option<Gesture>,
     selection: Option<CellRect>,
     floating: Option<Floating>,
@@ -178,7 +170,6 @@ impl BitmapEditor {
             origin: Vec2::ZERO,
             wheel: 0.0,
             undo: Undo::new(),
-            redo: Undo::new(),
             gesture: None,
             selection: None,
             floating: None,
@@ -190,10 +181,9 @@ impl BitmapEditor {
 
     /// The file was read again: the view and the tools stay.
     pub fn replace(&mut self, bitmap: Bitmap) {
-        self.bitmap = bitmap;
+        self.set_picture(bitmap);
         self.version += 1;
         self.undo = Undo::new();
-        self.redo = Undo::new();
         self.gesture = None;
         self.floating = None;
     }
@@ -203,9 +193,46 @@ impl BitmapEditor {
         self.gesture = None;
         self.floating = None;
         self.undo.push(&self.bitmap);
-        self.redo = Undo::new();
-        self.bitmap = bitmap;
+        self.set_picture(bitmap);
         self.version += 1;
+    }
+
+    fn set_picture(&mut self, bitmap: Bitmap) {
+        let was = self.bitmap.multicolor();
+        self.bitmap = bitmap;
+        self.follow_mode(was);
+    }
+
+    /// An area is lost when the pixels change size.
+    fn follow_mode(&mut self, was_multicolor: bool) {
+        if self.bitmap.multicolor() != was_multicolor {
+            self.selection = None;
+            self.floating = None;
+        }
+    }
+
+    /// Pixels of the pen, which is round on the screen.
+    fn pen(&self) -> (i32, i32) {
+        let size = self.pen_size.max(1);
+        let w = size.div_ceil(self.bitmap.pixel_width() as u32);
+        (w as i32, size as i32)
+    }
+
+    /// The pixel, if it is in the picture.
+    fn inside(&self, (x, y): Point) -> Option<(usize, usize)> {
+        ((0..self.bitmap.width() as i32).contains(&x) && (0..HEIGHT as i32).contains(&y))
+            .then_some((x as usize, y as usize))
+    }
+
+    /// The pixels of the cell of a pixel.
+    fn cell(&self, x: usize, y: usize) -> CellRect {
+        let w = self.bitmap.cell_width();
+        CellRect {
+            x: x / w * w,
+            y: y / 8 * 8,
+            w,
+            h: 8,
+        }
     }
 
     fn clash(&self) -> Clash {
@@ -222,8 +249,8 @@ impl BitmapEditor {
             return EditorAction::None;
         }
         self.undo.push(&before);
-        self.redo = Undo::new();
         self.version += 1;
+        self.follow_mode(before.multicolor());
         EditorAction::Save
     }
 
@@ -233,20 +260,12 @@ impl BitmapEditor {
         self.finish(before)
     }
 
-    fn step_history(&mut self, back: bool) -> EditorAction {
-        if self.gesture.is_some() {
+    fn step_history(&mut self, step: Step) -> EditorAction {
+        let was = self.bitmap.multicolor();
+        if self.gesture.is_some() || !self.undo.step(step, &mut self.bitmap) {
             return EditorAction::None;
         }
-        let (from, to) = if back {
-            (&mut self.undo, &mut self.redo)
-        } else {
-            (&mut self.redo, &mut self.undo)
-        };
-        let Some(state) = from.pop() else {
-            return EditorAction::None;
-        };
-        to.push(&self.bitmap);
-        self.bitmap = state;
+        self.follow_mode(was);
         self.version += 1;
         EditorAction::Save
     }
@@ -279,9 +298,10 @@ impl BitmapEditor {
     }
 
     fn paint_block(target: &mut Bitmap, block: &Block, at: Point, clash: Clash) {
+        let width = target.width();
         target.paint(
             block
-                .placed(at, WIDTH, HEIGHT)
+                .placed(at, width, HEIGHT)
                 .map(|(x, y, c)| (x as i32, y as i32, c)),
             clash,
         );
@@ -289,7 +309,8 @@ impl BitmapEditor {
 
     /// The selection, or the whole picture.
     fn target(&self) -> CellRect {
-        self.selection.unwrap_or(CellRect::all(WIDTH, HEIGHT))
+        self.selection
+            .unwrap_or(CellRect::all(self.bitmap.width(), HEIGHT))
     }
 
     fn clear(&mut self, rect: CellRect) -> EditorAction {
@@ -319,8 +340,20 @@ impl BitmapEditor {
 
     fn copy(&self, ui: &Ui) {
         let block = Block::copy(self.target(), |x, y| self.bitmap.get(x, y));
-        ui.ctx().copy_text(bitmap::block_to_text(&block));
-        ui.data_mut(|d| d.insert_temp(clipboard_id(), block));
+        let text = bitmap::block_to_text(&block, self.bitmap.multicolor());
+        ui.ctx().copy_text(text.clone());
+        ui.data_mut(|d| d.insert_temp(clipboard_id(), text));
+    }
+
+    /// The area described by a text, for the mode of the picture.
+    fn block(&self, text: &str) -> Option<Block> {
+        bitmap::block_from_text(text, self.pens, self.bitmap.multicolor())
+    }
+
+    /// The copy kept by the IDE.
+    fn kept(&self, ui: &Ui) -> Option<Block> {
+        let text: Option<String> = ui.data(|d| d.get_temp(clipboard_id()));
+        self.block(&text?)
     }
 
     fn paste(&mut self, block: Block) {
@@ -328,7 +361,7 @@ impl BitmapEditor {
         let at = match self.selection {
             Some(r) => (r.x as i32, r.y as i32),
             None => (
-                (self.origin.x.max(0.0) as i32 + 7) / 8 * 8,
+                (self.origin.x.max(0.0) as i32 + 7) / 8 * self.bitmap.cell_width() as i32,
                 (self.origin.y.max(0.0) as i32 + 7) / 8 * 8,
             ),
         };
@@ -385,8 +418,7 @@ impl BitmapEditor {
         ui: &mut Ui,
         path: &Path,
         export_name: &str,
-        undo: bool,
-        redo: bool,
+        step: Option<Step>,
         keyboard: bool,
     ) -> EditorAction {
         let mut action = EditorAction::None;
@@ -395,8 +427,8 @@ impl BitmapEditor {
                 *action = a;
             }
         };
-        if undo || redo {
-            set(self.step_history(undo), &mut action);
+        if let Some(step) = step {
+            set(self.step_history(step), &mut action);
         }
         if keyboard && !ui.ctx().egui_wants_keyboard_input() {
             set(self.keys(ui), &mut action);
@@ -486,11 +518,25 @@ impl BitmapEditor {
         if tool_button(ui, Symbol::TwoColors, dithered, both, name, hint).clicked() {
             self.dither_both = !both;
         }
+        let (name, hint) = if self.bitmap.multicolor() {
+            (
+                tr!("Fourth color in a cell"),
+                tr!(
+                    "The C64 shows the background and three colors at most in each cell of \
+                     4×8 pixels (T: next rule)"
+                ),
+            )
+        } else {
+            (
+                tr!("Third color in a cell"),
+                tr!("The C64 shows two colors at most in each cell of 8×8 pixels (T: next rule)"),
+            )
+        };
         choice(
             ui,
             &mut self.rule,
-            tr!("Third color in a cell"),
-            tr!("The C64 shows two colors at most in each cell of 8×8 pixels (T: next rule)"),
+            name,
+            hint,
             &[
                 (Rule::Deny, Symbol::ClashDeny, tr!("refused")),
                 (
@@ -524,26 +570,33 @@ impl BitmapEditor {
 
     fn picture_row(&mut self, ui: &mut Ui, path: &Path) -> EditorAction {
         let mut action = EditorAction::None;
-        for (back, symbol, label, shortcut) in [
-            (true, Symbol::Undo, tr!("Undo"), &SC_UNDO),
-            (false, Symbol::Refresh, tr!("Redo"), &SC_REDO),
-        ] {
-            let history = if back { &self.undo } else { &self.redo };
-            let enabled = !history.is_empty();
-            let hint = crate::menu::shortcut_text(ui.ctx(), shortcut);
-            if tool_button(ui, symbol, enabled, false, label, &hint).clicked() {
-                action = self.step_history(back);
-            }
+        if let Some(step) = history_buttons(ui, &self.undo) {
+            action = self.step_history(step);
         }
         ui.separator();
+        let multicolor = self.bitmap.multicolor();
         let hint = tr!(
-            "Replaces the picture (can be undone) by an Art Studio or Doodle file, the \
-             .bin of an export, or the top-left 320×200 pixels of a PNG"
+            "160×200 pixels, twice as wide; in each cell, three colors and a background \
+             common to the whole picture. The drawing is converted"
+        );
+        let name = tr!("Multicolor");
+        if tool_button(ui, Symbol::Multicolor, true, multicolor, name, hint).clicked()
+            && self.gesture.is_none()
+        {
+            action = self.change(|e| e.bitmap.set_multicolor(!multicolor));
+        }
+        let hint = tr!(
+            "Replaces the picture (can be undone) by an Art Studio, Doodle or Koala Painter \
+             file, the .bin of an export, or the top-left 320×200 pixels of a PNG"
         );
         if tool_button(ui, Symbol::Import, true, false, tr!("Import…"), hint).clicked() {
             action = self.import();
         }
-        let hint = tr!("Art Studio file (.prg, read by HermIRES and other editors) or PNG");
+        let hint = if multicolor {
+            tr!("Koala Painter file (.koa, read by most editors) or PNG")
+        } else {
+            tr!("Art Studio file (.prg, read by HermIRES and other editors) or PNG")
+        };
         let name = tr!("Export picture…");
         if tool_button(ui, Symbol::ExportPicture, true, false, name, hint).clicked() {
             action = self.export_picture(path);
@@ -577,7 +630,7 @@ impl BitmapEditor {
             self.copy(ui);
             action = self.clear(self.target());
         }
-        let kept: Option<Block> = ui.data(|d| d.get_temp(clipboard_id()));
+        let kept = self.kept(ui);
         let some = kept.is_some();
         let hint = if some {
             tr!(
@@ -606,10 +659,7 @@ impl BitmapEditor {
                 action = self.mirror(horizontal);
             }
         }
-        let hint = tr!(
-            "Aligns selections and pasted areas on the 8×8 cells, to preserve their \
-                 colors"
-        );
+        let hint = tr!("Aligns selections and pasted areas on the cells, to preserve their colors");
         if tool_button(
             ui,
             Symbol::Snap,
@@ -632,6 +682,7 @@ impl BitmapEditor {
         let mut pasted: Option<String> = None;
         let mut zoom = 0;
         let mut pan = Vec2::ZERO;
+        let cell_width = self.bitmap.cell_width() as i32;
         ui.input_mut(|i| {
             for event in &i.events {
                 let (key, physical, modifiers) = match event {
@@ -664,8 +715,8 @@ impl BitmapEditor {
                 }
                 let mut arrow = |x: i32, y: i32| match &mut self.floating {
                     Some(f) => {
-                        let step = if self.snap { 8 } else { 1 };
-                        f.at = (f.at.0 + x * step, f.at.1 + y * step);
+                        let (w, h) = if self.snap { (cell_width, 8) } else { (1, 1) };
+                        f.at = (f.at.0 + x * w, f.at.1 + y * h);
                     }
                     None => pan += Vec2::new(x as f32, y as f32) * 8.0,
                 };
@@ -713,12 +764,13 @@ impl BitmapEditor {
             }
             if i.consume_key(Modifiers::COMMAND, Key::A) {
                 self.tool = Tool::Select;
-                self.selection = Some(CellRect::all(WIDTH, HEIGHT));
+                self.selection = Some(CellRect::all(self.bitmap.width(), HEIGHT));
             }
         });
         if zoom != 0 {
             // Around the pixel under the pointer, else the corner of the view.
             let anchor = self.hover.map_or(Vec2::ZERO, |(x, y)| {
+                let x = x * self.bitmap.pixel_width();
                 (Vec2::new(x as f32, y as f32) - self.origin) * self.zoom.unwrap_or(1.0)
             });
             self.zoom_by(zoom, anchor);
@@ -738,19 +790,13 @@ impl BitmapEditor {
         }
         if erase && self.floating.is_none() {
             // Without a selection: only the cell under the pointer.
-            let rect = self.selection.or(self.hover.map(|(x, y)| CellRect {
-                x: x / 8 * 8,
-                y: y / 8 * 8,
-                w: 8,
-                h: 8,
-            }));
+            let rect = self.selection.or(self.hover.map(|(x, y)| self.cell(x, y)));
             if let Some(rect) = rect {
                 action = self.clear(rect);
             }
         }
         if let Some(text) = pasted
-            && let Some(block) = bitmap::block_from_text(&text, self.pens)
-                .or_else(|| ui.data(|d| d.get_temp(clipboard_id())))
+            && let Some(block) = self.block(&text).or_else(|| self.kept(ui))
         {
             self.paste(block);
         }
@@ -767,10 +813,11 @@ impl BitmapEditor {
                 b
             });
             let shown = with_block.as_ref().unwrap_or(&self.bitmap);
+            let width = shown.width();
             let pixels = (0..HEIGHT)
-                .flat_map(|y| (0..WIDTH).map(move |x| c64_color(shown.get(x, y))))
+                .flat_map(|y| (0..width).map(move |x| c64_color(shown.get(x, y))))
                 .collect();
-            let image = egui::ColorImage::new([WIDTH, HEIGHT], pixels);
+            let image = egui::ColorImage::new([width, HEIGHT], pixels);
             match &mut self.texture {
                 Some(t) => t.set(image, egui::TextureOptions::NEAREST),
                 None => {
@@ -818,15 +865,12 @@ impl BitmapEditor {
         }
         self.keep_in_view(size);
         let (zoom, origin) = (self.zoom.unwrap_or(1.0), self.origin);
+        let wide = self.bitmap.pixel_width();
         let pixel_at = |p: Pos2| -> Point {
             let v = (p - rect.min) / zoom + origin;
-            (v.x.floor() as i32, v.y.floor() as i32)
+            ((v.x / wide as f32).floor() as i32, v.y.floor() as i32)
         };
-        let in_picture = |(x, y): Point| {
-            ((0..WIDTH as i32).contains(&x) && (0..HEIGHT as i32).contains(&y))
-                .then_some((x as usize, y as usize))
-        };
-        self.hover = r.hover_pos().map(pixel_at).and_then(in_picture);
+        self.hover = r.hover_pos().map(pixel_at).and_then(|p| self.inside(p));
 
         let action = self.pointer(ui, &r, pixel_at);
 
@@ -840,15 +884,15 @@ impl BitmapEditor {
         painter.image(texture, picture, whole, Color32::WHITE);
 
         // Lines between the pixels in view, then between the cells.
-        let lines = |step: usize, stroke: Stroke| {
+        let lines = |(across, down): (usize, usize), stroke: Stroke| {
             let seen = picture.intersect(rect);
-            for x in (0..=WIDTH).step_by(step) {
+            for x in (0..=WIDTH).step_by(across) {
                 let px = on_screen(x as f32, 0.0).x;
                 if (seen.min.x..=seen.max.x).contains(&px) {
                     painter.vline(px, seen.y_range(), stroke);
                 }
             }
-            for y in (0..=HEIGHT).step_by(step) {
+            for y in (0..=HEIGHT).step_by(down) {
                 let py = on_screen(0.0, y as f32).y;
                 if (seen.min.y..=seen.max.y).contains(&py) {
                     painter.hline(seen.x_range(), py, stroke);
@@ -857,13 +901,13 @@ impl BitmapEditor {
         };
         if self.grid == GridLines::Pixels && zoom >= PIXEL_GRID_ZOOM {
             lines(
-                1,
+                (wide, 1),
                 Stroke::new(1.0, Color32::from_gray(128).gamma_multiply(0.3)),
             );
         }
         if self.grid != GridLines::None && zoom >= CELL_GRID_ZOOM {
             lines(
-                8,
+                (8, 8),
                 Stroke::new(1.0, Color32::from_gray(128).gamma_multiply(0.75)),
             );
         }
@@ -871,8 +915,9 @@ impl BitmapEditor {
         // Outlines: black under the accent, to be seen on any colour.
         let accent = ui.visuals().selection.bg_fill;
         let outline = |x: i32, y: i32, w: usize, h: usize| {
-            let min = on_screen(x as f32, y as f32);
-            let area = Rect::from_min_size(min, Vec2::new(w as f32, h as f32) * zoom);
+            let min = on_screen(x as f32 * wide as f32, y as f32);
+            let size = Vec2::new((w * wide) as f32, h as f32) * zoom;
+            let area = Rect::from_min_size(min, size);
             for (width, color) in [(3.0, Color32::BLACK), (1.5, accent)] {
                 painter.rect_stroke(
                     area,
@@ -890,18 +935,13 @@ impl BitmapEditor {
         } else if let Some((x, y)) = self.hover
             && self.tool != Tool::Select
         {
-            let size = if self.tool == Tool::Fill {
-                1
+            let (w, h) = if self.tool == Tool::Fill {
+                (1, 1)
             } else {
-                self.pen_size as i32
+                self.pen()
             };
-            let start = (size - 1) / 2;
-            outline(
-                x as i32 - start,
-                y as i32 - start,
-                size as usize,
-                size as usize,
-            );
+            let (left, top) = (x as i32 - (w - 1) / 2, y as i32 - (h - 1) / 2);
+            outline(left, top, w as usize, h as usize);
         }
         action
     }
@@ -913,7 +953,8 @@ impl BitmapEditor {
         r: &egui::Response,
         pixel_at: impl Fn(Pos2) -> Point,
     ) -> EditorAction {
-        let snapped = |(x, y): Point| (x.div_euclid(8) * 8, y.div_euclid(8) * 8);
+        let w = self.bitmap.cell_width() as i32;
+        let snapped = |(x, y): Point| (x.div_euclid(w) * w, y.div_euclid(8) * 8);
         if let Some(f) = &mut self.floating {
             let moved = ui.input(|i| i.pointer.delta() != Vec2::ZERO);
             if let Some(p) = r.hover_pos()
@@ -987,29 +1028,28 @@ impl BitmapEditor {
 
     /// The pointer of a gesture is at `to`.
     fn follow(&mut self, g: &mut Gesture, to: Point, shift: bool) {
-        let inside = (0..WIDTH as i32).contains(&to.0) && (0..HEIGHT as i32).contains(&to.1);
-        let pixel = (to.0.max(0) as usize, to.1.max(0) as usize);
+        let inside = self.inside(to);
+        let width = self.bitmap.width();
         let before = self.bitmap.clone();
         match g.kind {
             GestureKind::Done => {}
             GestureKind::Pick => {
-                if inside {
-                    self.pens[usize::from(!g.primary)] = self.bitmap.get(pixel.0, pixel.1);
+                if let Some((x, y)) = inside {
+                    self.pens[usize::from(!g.primary)] = self.bitmap.get(x, y);
                 }
             }
             GestureKind::Recolor => {
                 // Each cell once per stroke: a second time, both of its colours
                 // would become the same.
                 let color = self.pens[usize::from(!g.primary)];
-                for (x, y) in shapes::line(g.last, to) {
-                    if !(0..WIDTH as i32).contains(&x) || !(0..HEIGHT as i32).contains(&y) {
+                for point in shapes::line(g.last, to) {
+                    let Some((x, y)) = self.inside(point) else {
                         continue;
-                    }
-                    let (x, y) = (x as usize, y as usize);
-                    let untouched = (0..64).all(|i| {
-                        let (cx, cy) = (x / 8 * 8 + i % 8, y / 8 * 8 + i / 8);
-                        self.bitmap.get(cx, cy) == g.base.get(cx, cy)
-                    });
+                    };
+                    let untouched = self
+                        .cell(x, y)
+                        .cells()
+                        .all(|(x, y)| self.bitmap.get(x, y) == g.base.get(x, y));
                     if untouched {
                         self.bitmap.recolor_cell(x, y, color);
                     }
@@ -1018,7 +1058,7 @@ impl BitmapEditor {
             GestureKind::Select => {
                 let clamp = |(x, y): Point| {
                     (
-                        x.clamp(0, WIDTH as i32 - 1) as usize,
+                        x.clamp(0, width as i32 - 1) as usize,
                         y.clamp(0, HEIGHT as i32 - 1) as usize,
                     )
                 };
@@ -1026,8 +1066,9 @@ impl BitmapEditor {
                     let mut rect = CellRect::between(clamp(g.start), clamp(to));
                     if self.snap {
                         let (right, bottom) = (rect.x + rect.w, rect.y + rect.h);
-                        (rect.x, rect.y) = (rect.x / 8 * 8, rect.y / 8 * 8);
-                        rect.w = right.next_multiple_of(8) - rect.x;
+                        let w = self.bitmap.cell_width();
+                        (rect.x, rect.y) = (rect.x / w * w, rect.y / 8 * 8);
+                        rect.w = right.next_multiple_of(w) - rect.x;
                         rect.h = bottom.next_multiple_of(8) - rect.y;
                     }
                     self.selection = Some(rect);
@@ -1035,12 +1076,12 @@ impl BitmapEditor {
             }
             GestureKind::Paint => match self.tool {
                 Tool::Draw => {
-                    let points = shapes::with_pen(&shapes::line(g.last, to), self.pen_size);
+                    let points = shapes::with_pen(&shapes::line(g.last, to), self.pen());
                     self.paint(&points, g.primary);
                 }
                 Tool::Fill => {
-                    if inside {
-                        let area = self.bitmap.area(pixel.0, pixel.1);
+                    if let Some((x, y)) = inside {
+                        let area = self.bitmap.area(x, y);
                         self.paint(&area, g.primary);
                     }
                     g.kind = GestureKind::Done;
@@ -1048,7 +1089,7 @@ impl BitmapEditor {
                 tool => {
                     let is_line = tool == Tool::Line;
                     let end = if shift {
-                        shapes::constrained(g.start, to, is_line)
+                        shapes::constrained(g.start, to, is_line, self.bitmap.pixel_width() as i32)
                     } else {
                         to
                     };
@@ -1057,7 +1098,7 @@ impl BitmapEditor {
                         Tool::Rectangle => shapes::rectangle(g.start, end, self.filled),
                         _ => shapes::ellipse(g.start, end, self.filled),
                     };
-                    let points = shapes::with_pen(&points, self.pen_size);
+                    let points = shapes::with_pen(&points, self.pen());
                     self.bitmap = g.base.clone();
                     self.paint(&points, g.primary);
                 }
@@ -1194,6 +1235,12 @@ impl BitmapEditor {
             if color_combo(ui, "bitmap-border", tr!("Border"), &mut border) {
                 action = self.change(|e| e.bitmap.border = border);
             }
+            let mut background = self.bitmap.background;
+            if self.bitmap.multicolor()
+                && color_combo(ui, "bitmap-background", tr!("Background"), &mut background)
+            {
+                action = self.change(|e| e.bitmap.background = background);
+            }
         });
         action
     }
@@ -1213,7 +1260,7 @@ impl BitmapEditor {
                     "Pixel {x}, {y} - cell {column}, {row}: {colors}",
                     x = x,
                     y = y,
-                    column = x / 8,
+                    column = x / self.bitmap.cell_width(),
                     row = y / 8,
                     colors = names.join(", ")
                 )
@@ -1232,7 +1279,7 @@ impl BitmapEditor {
     }
 
     fn import(&mut self) -> EditorAction {
-        let types = ["prg", "art", "ocp", "dd", "bin"];
+        let types = ["prg", "art", "ocp", "dd", "koa", "kla", "bin"];
         let mut new = self.bitmap.clone();
         let read = match pick_import(tr!("Import a picture"), &types) {
             None => return EditorAction::None,
@@ -1254,11 +1301,16 @@ impl BitmapEditor {
 
     fn export_picture(&self, path: &Path) -> EditorAction {
         let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned());
+        let (program, native) = if self.bitmap.multicolor() {
+            ("Koala Painter", "koa")
+        } else {
+            ("Art Studio", "prg")
+        };
         let mut dialog = crate::centering::file_dialog()
             .set_title(tr!("Export picture"))
-            .add_filter("Art Studio (.prg)", &["prg"])
+            .add_filter(format!("{program} (.{native})"), &[native])
             .add_filter("PNG", &["png"])
-            .set_file_name(format!("{}.prg", stem.unwrap_or_default()));
+            .set_file_name(format!("{}.{native}", stem.unwrap_or_default()));
         if let Some(dir) = path.parent() {
             dialog = dialog.set_directory(dir);
         }
@@ -1271,9 +1323,11 @@ impl BitmapEditor {
         let bytes = if png {
             self.bitmap.to_png().map_err(|e| e.to_string())
         } else {
-            Ok(self.bitmap.to_art_studio())
+            Ok(self.bitmap.to_native())
         };
-        match bytes.and_then(|b| std::fs::write(&target, b).map_err(|e| e.to_string())) {
+        match bytes
+            .and_then(|b| crate::safe_write::write_atomic(&target, &b).map_err(|e| e.to_string()))
+        {
             Ok(()) => EditorAction::Message(tr!("Exported {path}", path = target.display()), false),
             Err(e) => EditorAction::Message(
                 tr!("{path}: {error}", path = target.display(), error = e),
@@ -1310,11 +1364,11 @@ mod tests {
         assert_eq!(e.bitmap.get(20, 20), 1, "Shift: a square");
 
         assert!(matches!(e.finish(g.base), EditorAction::Save));
-        e.step_history(true);
+        e.step_history(Step::Undo);
         assert_eq!(e.bitmap, Bitmap::default());
-        e.step_history(false);
+        e.step_history(Step::Redo);
         assert_eq!(e.bitmap.get(20, 20), 1);
-        assert!(matches!(e.step_history(false), EditorAction::None));
+        assert!(matches!(e.step_history(Step::Redo), EditorAction::None));
         // Nothing changed: no undo step.
         let same = e.bitmap.clone();
         assert!(matches!(e.finish(same), EditorAction::None));
@@ -1381,5 +1435,41 @@ mod tests {
         assert_eq!(e.zoom, Some(1.0));
         e.zoom_by(100, anchor);
         assert_eq!(e.zoom, Some(MAX_ZOOM));
+    }
+
+    #[test]
+    fn tools_on_wide_pixels() {
+        let mut e = BitmapEditor::new(Bitmap::default());
+        e.selection = Some(CellRect::all(320, 200));
+        assert!(matches!(
+            e.change(|e| e.bitmap.set_multicolor(true)),
+            EditorAction::Save
+        ));
+        assert_eq!(e.selection, None, "the pixels are no longer the same");
+        assert_eq!(e.target(), CellRect::all(160, 200));
+
+        e.tool = Tool::Ellipse;
+        e.filled = true;
+        let mut g = gesture(&e, GestureKind::Paint, (0, 0));
+        e.follow(&mut g, (19, 10), true);
+        let drawn = |e: &BitmapEditor| {
+            let on: Vec<_> = CellRect::all(160, 200)
+                .cells()
+                .filter(|&(x, y)| e.bitmap.get(x, y) == 1)
+                .collect();
+            let right = on.iter().map(|p| p.0).max().unwrap();
+            (right, on.iter().map(|p| p.1).max().unwrap())
+        };
+        assert_eq!(drawn(&e), (19, 38), "Shift: a circle on the screen");
+        e.pen_size = 4;
+        assert_eq!(e.pen(), (2, 4));
+
+        e.snap = true;
+        let mut g = gesture(&e, GestureKind::Select, (5, 3));
+        e.follow(&mut g, (6, 5), false);
+        let s = e.selection.unwrap();
+        assert_eq!((s.x, s.y, s.w, s.h), (4, 0, 4, 8));
+        e.step_history(Step::Undo);
+        assert!(!e.bitmap.multicolor() && e.selection.is_none());
     }
 }

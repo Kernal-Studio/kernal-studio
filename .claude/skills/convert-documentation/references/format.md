@@ -11,9 +11,11 @@ sid-guide/
     memory.toml          memory map (optional)
     keywords.toml        keywords (optional)
     instructions.toml    instruction set of a processor (optional)
+    images/
+      window.png         figures of this language, such as screenshots (optional)
   fr/                    same files, same anchors
   images/
-    waveforms.png        figures, shared by the languages
+    waveforms.png        figures shared by the languages (optional)
 ```
 
 Each language needs at least one of: a `.md` file, `memory.toml`, `keywords.toml`,
@@ -102,12 +104,14 @@ Text of the chapter.
 | table whose header cells are all empty | table without header |
 | `[text](#anchor)` | link in the document |
 | `[text](other-id#anchor)` | link to another document: `[LDA](6510#lda)` |
-| `![Caption](../images/name.png)` | figure, alone in its paragraph |
+| `![Caption](../images/name.png)` | figure shared by the languages, alone in its paragraph |
+| `![Caption](images/name.png)` | figure of the language (`<lang>/images/`) |
 
 ### To avoid
 
 These are errors: `---` rules, HTML blocks, `~~strikethrough~~`, an image inside a
-paragraph, a list or a table, an image elsewhere than in `../images/`.
+paragraph, a list or a table, an image elsewhere than in `images/` or
+`../images/`.
 
 These pass, **but lose or move something**:
 
@@ -245,6 +249,7 @@ In a TOML text between `"…"`, a backslash is doubled; between `'''…'''`, not
 | `build <folder>… -o <output>` | one pack per language, and `index.toml` (for publishing, can be ignored) |
 | `check <pack>…` | validates the packs, their file names and the links inside each document and between the packs given |
 | `show <pack>` | same, to see the parts, version and source of a pack |
+| `hugo <source folder>… -o <content>` | pages of a Hugo site, in `<content>/<lang>/docs/<id>/`; refused if `redistributable = false` |
 | `decompile <pack>… -o <folder>` | sources from packs; give all the languages of a document together |
 | `index <folder>` | rewrites `index.toml` |
 

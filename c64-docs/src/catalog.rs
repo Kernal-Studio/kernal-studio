@@ -23,8 +23,6 @@ pub enum Origin {
 #[derive(Debug, Clone)]
 pub struct Loaded {
     pub pack: Pack,
-    pub path: PathBuf,
-    pub origin: Origin,
     /// What the documentation window shows: the prose of the pack followed
     /// by pages generated from its memory map and keywords.
     pub manual: Manual,
@@ -68,7 +66,7 @@ impl Catalog {
     /// Reads every pack of the folders.
     pub fn load(dirs: &[(PathBuf, Origin)]) -> Self {
         let mut catalog = Catalog::default();
-        for (dir, origin) in dirs {
+        for (dir, _) in dirs {
             for path in files(dir) {
                 let pack = std::fs::read(&path)
                     .map_err(|e| e.to_string())
@@ -84,8 +82,6 @@ impl Catalog {
                             index: Index::new(&manual),
                             manual,
                             pack,
-                            path,
-                            origin: *origin,
                         });
                     }
                     Err(e) => catalog.errors.push((path, e)),

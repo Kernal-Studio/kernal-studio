@@ -36,4 +36,8 @@
   extension is added when it is missing.
 - **Deleting goes through the system trash**, never through permanent erasure: a slip can be
   undone. Confirmation is always asked and points out the open tabs whose changes would be lost.
-- Saving writes a temporary file, then renames it; CRLF line ends are kept.
+- **No file is left cut short.** Sources, assets, `.c64/`, `c64.toml`, themes, snapshots, disk,
+  tape and cartridge images are written to a temporary file next to them, forced to the disk,
+  then renamed (`safe_write::write_atomic`): a crash, a power cut or a full disk leaves the former
+  content. A link stays a link, the permissions are kept, a read-only file is refused.
+- CRLF line ends are kept when saving.

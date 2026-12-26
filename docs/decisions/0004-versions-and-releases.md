@@ -31,8 +31,34 @@ The AppImage is built in a container without Git: `package.sh` gives it these va
 
 Help ▸ About Kernal Studio shows the icon, the name, the version as selectable text, the commit,
 the licence and links to the repositories. "Check for updates" asks the GitHub API for the
-latest release (`/releases/latest`, which leaves out drafts and pre-releases) in a thread. It
-only runs when the button is clicked: the IDE does not contact GitHub on its own.
+latest release (`/releases/latest`, which leaves out drafts and pre-releases) in a thread. "Check
+when the IDE starts" (`[ide] check_updates`) does it at each start and opens the window only if
+there is a newer version; without a connection, nothing is said. It is off by default: the IDE
+does not contact GitHub on its own unless asked. The option is in this window, not in the
+Settings, next to what it is about.
+
+### Installing an update
+
+"Update" replaces the program with the package of the release (`c64-ide/src/update.rs`), then
+offers to restart, with the usual question about unsaved files.
+
+- **Only a program that comes from a published package** is replaced: the AppImage file
+  (`APPIMAGE`, when the program runs from its `APPDIR`), `kernal-studio.exe` or the `.app`.
+  Built from the sources or installed by `install.sh`, it only gets the link to the release.
+- **The package is found by its name**, the one the scripts of `packaging/` give it: renaming
+  packages stops the older versions from updating.
+- **Checked** against the SHA-256 that GitHub publishes for each file (`digest`),
+  and only downloaded over HTTPS from this repository. This finds a damaged file, not a release
+  made by someone who took over the repository: that would take a signature.
+- **Prepared in a folder next to the program**, `.kernal-studio-update-…`: a folder that
+  cannot be written is known before the download, and the last step is a rename. Any failure
+  leaves the program as it was.
+- **The running program is never overwritten**: on Linux the new file takes its name, on Windows
+  the old one is moved to the working folder, removed at a later start.
+- **The file keeps its name and its place**, so that launchers and shortcuts still work, even if
+  that name holds the number of an older version.
+- On Windows only the program is replaced, not the other files of the `.zip`.
+- The new version is started once the window is closed and everything is saved (`main.rs`).
 
 ### Branches
 
@@ -66,5 +92,5 @@ does not run the CI on those a workflow opens.
 
 ## Not done
 
-Installing an update from the IDE, signing the Windows and macOS packages, a changelog shown in
+Signing the Windows and macOS packages, a changelog shown in
 the IDE.

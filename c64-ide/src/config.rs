@@ -76,6 +76,8 @@ pub struct IdeState {
     pub system_title_bar: Option<bool>,
     /// Menus inside the hamburger of the title bar of the IDE; absent: false.
     pub hamburger_menu: Option<bool>,
+    /// Look for a newer version when the IDE starts; absent: false.
+    pub check_updates: Option<bool>,
 }
 
 /// Section `[editor]`: settings of the code editor.
@@ -83,6 +85,8 @@ pub struct IdeState {
 pub struct EditorSettings {
     /// Width of a tab in spaces (4 by default).
     pub tab_width: Option<usize>,
+    /// Suggestions while typing; absent: true.
+    pub completion: Option<bool>,
     /// Font family; absent: the built-in one.
     pub font: Option<String>,
     /// Size of the text ([`crate::fonts::DEFAULT_EDITOR_SIZE`] by default).
@@ -232,6 +236,8 @@ pub struct Config {
     #[serde(default)]
     pub emulator: EmulatorSection,
     #[serde(default)]
+    pub crt: CrtSection,
+    #[serde(default)]
     pub keyboard: KeyboardSection,
     #[serde(default)]
     pub docs: DocsSettings,
@@ -308,6 +314,17 @@ pub struct EmulatorSection {
     pub muted: Option<bool>,
     /// Master volume in percent (absent: 100).
     pub volume: Option<i64>,
+}
+
+/// Section `[crt]`: CRT effect of the emulated screens, in percent (absent:
+/// the values of `Crt::default`).
+#[derive(Debug, Default, Clone, Deserialize)]
+pub struct CrtSection {
+    pub enabled: Option<bool>,
+    pub scanlines: Option<i64>,
+    pub beam_width: Option<i64>,
+    pub curvature: Option<i64>,
+    pub color_bleed: Option<i64>,
 }
 
 impl Config {
@@ -662,23 +679,7 @@ pub fn fields() -> impl Iterator<Item = &'static Field> {
 /// Reads the paths of `c64.toml` (empty strings for missing ones). A
 /// missing file gives empty values.
 pub fn read_fields(path: &Path) -> Result<Vec<String>, String> {
-    let doc = match std::fs::read_to_string(path) {
-        Ok(text) => text.parse::<toml_edit::DocumentMut>().map_err(|e| {
-            tr!(
-                "{path} is invalid: {error}",
-                path = path.display(),
-                error = e
-            )
-        })?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Default::default(),
-        Err(e) => {
-            return Err(tr!(
-                "Cannot read {path}: {error}",
-                path = path.display(),
-                error = e
-            ));
-        }
-    };
+    let doc = ConfigFile::open(path, "")?.doc;
     Ok(fields()
         .map(|f| {
             doc.get(f.section)
@@ -694,26 +695,8 @@ pub fn read_fields(path: &Path) -> Result<Vec<String>, String> {
 /// other keys). An empty value removes the key. The file is created if it
 /// does not exist.
 pub fn write_fields(path: &Path, values: &[String]) -> Result<(), String> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            "# Local configuration of Kernal Studio (not versioned). See c64.example.toml.\n".into()
-        }
-        Err(e) => {
-            return Err(tr!(
-                "Cannot read {path}: {error}",
-                path = path.display(),
-                error = e
-            ));
-        }
-    };
-    let mut doc = text.parse::<toml_edit::DocumentMut>().map_err(|e| {
-        tr!(
-            "{path} is invalid: {error}",
-            path = path.display(),
-            error = e
-        )
-    })?;
+    let mut file = ConfigFile::open(path, HEADER)?;
+    let doc = &mut file.doc;
     for (f, value) in fields().zip(values) {
         let value = value.trim();
         if value.is_empty() {
@@ -745,14 +728,7 @@ pub fn write_fields(path: &Path, values: &[String]) -> Result<(), String> {
             }
         }
     }
-    create_parent(path)?;
-    std::fs::write(path, doc.to_string()).map_err(|e| {
-        tr!(
-            "Cannot write {path}: {error}",
-            path = path.display(),
-            error = e
-        )
-    })
+    file.save()
 }
 
 /// Sets some paths of `c64.toml` (by index in [`fields`]), keeping the
@@ -911,6 +887,24 @@ pub fn write_tab_width(path: &Path, width: usize) -> Result<(), String> {
     write_key(path, "editor", "tab_width", value)
 }
 
+/// Whether the editor suggests words while typing (true if not said).
+pub fn read_completion(path: &Path) -> bool {
+    Config::load(path)
+        .ok()
+        .and_then(|c| c.editor.completion)
+        .unwrap_or(true)
+}
+
+/// Writes `completion` in the `[editor]` section; true removes the key.
+pub fn write_completion(path: &Path, on: bool) -> Result<(), String> {
+    write_key(
+        path,
+        "editor",
+        "completion",
+        (!on).then(|| toml_edit::value(false)),
+    )
+}
+
 /// Fonts of the editor and of the documentation (defaults if missing or
 /// unreadable).
 pub fn read_fonts(path: &Path) -> Fonts {
@@ -1002,6 +996,40 @@ pub fn write_vic_model(path: &Path, model: c64_core::VicModel) -> Result<(), Str
     write_key(path, "emulator", "vic_model", value)
 }
 
+/// CRT effect of the emulated screens (section `[crt]`, decision 0051).
+pub fn read_crt(path: &Path) -> crate::crt::Crt {
+    let section = Config::load(path).map(|c| c.crt).unwrap_or_default();
+    let default = crate::crt::Crt::default();
+    let percent = |value: Option<i64>, default| value.map_or(default, |v| v.clamp(0, 100) as u8);
+    crate::crt::Crt {
+        enabled: section.enabled.unwrap_or(default.enabled),
+        scanlines: percent(section.scanlines, default.scanlines),
+        beam_width: percent(section.beam_width, default.beam_width),
+        curvature: percent(section.curvature, default.curvature),
+        color_bleed: percent(section.color_bleed, default.color_bleed),
+    }
+}
+
+/// Writes the CRT effect; default values remove their keys.
+pub fn write_crt(path: &Path, crt: &crate::crt::Crt) -> Result<(), String> {
+    if read_crt(path) == *crt {
+        return Ok(());
+    }
+    let default = crate::crt::Crt::default();
+    let enabled = (crt.enabled != default.enabled).then(|| toml_edit::value(crt.enabled));
+    write_key(path, "crt", "enabled", enabled)?;
+    for (key, value, default) in [
+        ("scanlines", crt.scanlines, default.scanlines),
+        ("beam_width", crt.beam_width, default.beam_width),
+        ("curvature", crt.curvature, default.curvature),
+        ("color_bleed", crt.color_bleed, default.color_bleed),
+    ] {
+        let value = (value != default).then(|| toml_edit::value(i64::from(value)));
+        write_key(path, "crt", key, value)?;
+    }
+    Ok(())
+}
+
 /// Is the emulator's sound muted (`[emulator] muted`)?
 pub fn read_muted(path: &Path) -> bool {
     Config::load(path)
@@ -1044,24 +1072,8 @@ fn write_key(
     key: &str,
     value: Option<toml_edit::Item>,
 ) -> Result<(), String> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => {
-            return Err(tr!(
-                "Cannot read {path}: {error}",
-                path = path.display(),
-                error = e
-            ));
-        }
-    };
-    let mut doc = text.parse::<toml_edit::DocumentMut>().map_err(|e| {
-        tr!(
-            "{path} is invalid: {error}",
-            path = path.display(),
-            error = e
-        )
-    })?;
+    let mut file = ConfigFile::open(path, "")?;
+    let doc = &mut file.doc;
     match value {
         None => {
             if let Some(t) = doc.get_mut(section).and_then(|t| t.as_table_like_mut()) {
@@ -1104,17 +1116,7 @@ fn write_key(
             table.insert(key, value);
         }
     }
-    if doc.to_string() == text {
-        return Ok(());
-    }
-    create_parent(path)?;
-    std::fs::write(path, doc.to_string()).map_err(|e| {
-        tr!(
-            "Cannot write {path}: {error}",
-            path = path.display(),
-            error = e
-        )
-    })
+    file.save()
 }
 
 /// Current editor theme (section `[editor_theme]` of `c64.toml`); the
@@ -1192,24 +1194,8 @@ pub fn write_look(path: &Path, look: &crate::theme::Look) -> Result<(), String> 
 /// Writes the current editor theme in its section of `c64.toml`, keeping
 /// the rest of the file.
 pub fn write_theme(path: &Path, theme: &crate::theme::Theme) -> Result<(), String> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => {
-            return Err(tr!(
-                "Cannot read {path}: {error}",
-                path = path.display(),
-                error = e
-            ));
-        }
-    };
-    let mut doc = text.parse::<toml_edit::DocumentMut>().map_err(|e| {
-        tr!(
-            "{path} is invalid: {error}",
-            path = path.display(),
-            error = e
-        )
-    })?;
+    let mut file = ConfigFile::open(path, "")?;
+    let doc = &mut file.doc;
     let section = crate::theme::SECTION;
     let table = doc
         .entry(section)
@@ -1223,22 +1209,12 @@ pub fn write_theme(path: &Path, theme: &crate::theme::Theme) -> Result<(), Strin
             )
         })?;
     theme.write_into(table);
-    if doc.to_string() == text {
-        return Ok(());
-    }
-    create_parent(path)?;
-    std::fs::write(path, doc.to_string()).map_err(|e| {
-        tr!(
-            "Cannot write {path}: {error}",
-            path = path.display(),
-            error = e
-        )
-    })
+    file.save()
 }
 
 /// Operating system, for the location of the files.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum System {
+pub enum System {
     /// Linux and the other systems that follow the freedesktop standard.
     Freedesktop,
     Windows,
@@ -1246,7 +1222,7 @@ enum System {
 }
 
 impl System {
-    const CURRENT: Self = if cfg!(windows) {
+    pub const CURRENT: Self = if cfg!(windows) {
         Self::Windows
     } else if cfg!(target_os = "macos") {
         Self::MacOs
@@ -1278,6 +1254,16 @@ pub fn themes_dir() -> Option<PathBuf> {
 /// Folder of the downloaded test files.
 pub fn test_resources_dir() -> Option<PathBuf> {
     user_config_dir().map(|d| d.join("test-resources"))
+}
+
+/// Folder of the unsaved work, for after a crash (decision 0050).
+pub fn recovery_dir() -> Option<PathBuf> {
+    user_config_dir().map(|d| d.join("recovery"))
+}
+
+/// Log of the crashes.
+pub fn crash_log() -> Option<PathBuf> {
+    user_config_dir().map(|d| d.join("crash.log"))
 }
 
 /// Folder of the user's documentation packs. Packs generated in the Settings
@@ -1331,24 +1317,8 @@ pub fn write_joystick(
     settings: &crate::joystick::JoystickSettings,
 ) -> Result<(), String> {
     use crate::joystick::{JoystickSettings, KEY_NAMES, PAD_KEY_NAMES};
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => {
-            return Err(tr!(
-                "Cannot read {path}: {error}",
-                path = path.display(),
-                error = e
-            ));
-        }
-    };
-    let mut doc = text.parse::<toml_edit::DocumentMut>().map_err(|e| {
-        tr!(
-            "{path} is invalid: {error}",
-            path = path.display(),
-            error = e
-        )
-    })?;
+    let mut file = ConfigFile::open(path, "")?;
+    let doc = &mut file.doc;
     let d = JoystickSettings::default();
     let mut entries: Vec<(&str, Option<toml_edit::Item>)> = Vec::new();
     for (name, input, default) in [
@@ -1426,17 +1396,7 @@ pub fn write_joystick(
     if table.is_empty() {
         doc.remove("joystick");
     }
-    if doc.to_string() == text {
-        return Ok(());
-    }
-    create_parent(path)?;
-    std::fs::write(path, doc.to_string()).map_err(|e| {
-        tr!(
-            "Cannot write {path}: {error}",
-            path = path.display(),
-            error = e
-        )
-    })
+    file.save()
 }
 
 /// Writes the joystick keys, gamepad controls and autofire rate, keeping the
@@ -1493,6 +1453,25 @@ pub fn write_language(path: &Path, choice: Option<c64_i18n::Lang>) -> Result<(),
         }
         None => {
             table.remove("language");
+        }
+    })
+}
+
+/// Does the IDE look for a newer version when it starts (`[ide] check_updates`, no by
+/// default)?
+pub fn read_check_updates(path: &Path) -> bool {
+    Config::load(path)
+        .ok()
+        .and_then(|c| c.ide.check_updates)
+        .unwrap_or(false)
+}
+
+pub fn write_check_updates(path: &Path, on: bool) -> Result<(), String> {
+    edit_ide_table(path, |table| {
+        if on {
+            table.insert("check_updates", toml_edit::value(true));
+        } else {
+            table.remove("check_updates");
         }
     })
 }
@@ -1675,26 +1654,8 @@ fn edit_ide_table(
     path: &Path,
     edit: impl FnOnce(&mut dyn toml_edit::TableLike),
 ) -> Result<(), String> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            "# Local configuration of Kernal Studio (not versioned). See c64.example.toml.\n".into()
-        }
-        Err(e) => {
-            return Err(tr!(
-                "Cannot read {path}: {error}",
-                path = path.display(),
-                error = e
-            ));
-        }
-    };
-    let mut doc = text.parse::<toml_edit::DocumentMut>().map_err(|e| {
-        tr!(
-            "{path} is invalid: {error}",
-            path = path.display(),
-            error = e
-        )
-    })?;
+    let mut file = ConfigFile::open(path, HEADER)?;
+    let doc = &mut file.doc;
     let table = doc
         .entry("ide")
         .or_insert_with(toml_edit::table)
@@ -1707,14 +1668,7 @@ fn edit_ide_table(
             )
         })?;
     edit(table);
-    create_parent(path)?;
-    std::fs::write(path, doc.to_string()).map_err(|e| {
-        tr!(
-            "Cannot write {path}: {error}",
-            path = path.display(),
-            error = e
-        )
-    })
+    file.save()
 }
 
 /// Default location of `c64.toml` (without `--config`): the one of the
@@ -1754,6 +1708,59 @@ fn resolve_default_path(config_dir: Option<PathBuf>, exists: impl Fn(&Path) -> b
         user
     } else {
         local
+    }
+}
+
+/// First line of a file created by the IDE.
+const HEADER: &str =
+    "# Local configuration of Kernal Studio (not versioned). See c64.example.toml.\n";
+
+/// `c64.toml` being edited: the comments and the other keys are kept.
+struct ConfigFile<'a> {
+    path: &'a Path,
+    /// Content on the disk, empty if there is no file.
+    text: String,
+    doc: toml_edit::DocumentMut,
+}
+
+impl<'a> ConfigFile<'a> {
+    /// Reads the file; a missing one starts with `header`.
+    fn open(path: &'a Path, header: &str) -> Result<Self, String> {
+        let (text, start) = match std::fs::read_to_string(path) {
+            Ok(t) => (t.clone(), t),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), header.into()),
+            Err(e) => {
+                return Err(tr!(
+                    "Cannot read {path}: {error}",
+                    path = path.display(),
+                    error = e
+                ));
+            }
+        };
+        let doc = start.parse().map_err(|e: toml_edit::TomlError| {
+            tr!(
+                "{path} is invalid: {error}",
+                path = path.display(),
+                error = e
+            )
+        })?;
+        Ok(Self { path, text, doc })
+    }
+
+    /// Writes the file if it changed.
+    fn save(self) -> Result<(), String> {
+        let text = self.doc.to_string();
+        if text == self.text {
+            return Ok(());
+        }
+        create_parent(self.path)?;
+        crate::safe_write::write_atomic(self.path, text.as_bytes()).map_err(|e| {
+            tr!(
+                "Cannot write {path}: {error}",
+                path = self.path.display(),
+                error = e
+            )
+        })
     }
 }
 
@@ -1852,6 +1859,20 @@ mod tests {
             dir(System::MacOs, "/K.app/Contents/MacOS/kernal-studio"),
             Some("/K.app/Contents/Resources/doc".into())
         );
+    }
+
+    #[test]
+    fn check_at_startup_is_off_unless_asked() {
+        let tmp = TempDir::new();
+        let path = tmp.0.join("c64.toml");
+        assert!(!read_check_updates(&path));
+        std::fs::write(&path, "[ide]\nlanguage = \"fr\" # mine\n").unwrap();
+        write_check_updates(&path, true).unwrap();
+        assert!(read_check_updates(&path));
+        write_check_updates(&path, false).unwrap();
+        assert!(!read_check_updates(&path));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text, "[ide]\nlanguage = \"fr\" # mine\n");
     }
 
     #[test]
@@ -2135,6 +2156,31 @@ mod tests {
     }
 
     #[test]
+    fn crt_section() {
+        use crate::crt::Crt;
+        let tmp = TempDir::new();
+        let path = tmp.0.join("c64.toml");
+        assert_eq!(read_crt(&path), Crt::default());
+        write_crt(&path, &Crt::default()).unwrap();
+        assert!(!path.exists(), "the default values write nothing");
+        let crt = Crt {
+            enabled: true,
+            curvature: 0,
+            ..Crt::default()
+        };
+        write_crt(&path, &crt).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text, "[crt]\nenabled = true\ncurvature = 0\n");
+        assert_eq!(read_crt(&path), crt);
+        write_crt(&path, &Crt::default()).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("crt"), "{text}");
+        std::fs::write(&path, "[crt]\nscanlines = 400\nbeam_width = -1\n").unwrap();
+        let read = read_crt(&path);
+        assert_eq!((read.scanlines, read.beam_width), (100, 0));
+    }
+
+    #[test]
     fn default_video_standard() {
         use c64_core::VideoStandard;
         let tmp = TempDir::new();
@@ -2234,6 +2280,15 @@ mod tests {
         assert_eq!(read_tab_width(&path), 2);
         write_tab_width(&path, 4).unwrap();
         assert!(!std::fs::read_to_string(&path).unwrap().contains("editor"));
+        assert!(read_completion(&path));
+        write_completion(&path, false).unwrap();
+        assert!(!read_completion(&path));
+        write_completion(&path, true).unwrap();
+        assert!(
+            !std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("completion")
+        );
         std::fs::write(&path, "[editor]\ntab_width = 0\n").unwrap();
         assert_eq!(read_tab_width(&path), 1, "clamped");
     }

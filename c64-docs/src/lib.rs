@@ -6,6 +6,7 @@
 //!   pack, used by the debugger and the editor;
 //! - [`authored`]: build a pack from Markdown and TOML sources;
 //! - [`decompile`]: turn packs back into these sources, to correct them;
+//! - [`hugo`]: turn packs into pages of a static site made with Hugo;
 //! - [`catalog`]: the packs found on the computer;
 //! - [`listing`]: `index.toml`, the list of the packs published in a folder,
 //!   and the version numbers of the packs;
@@ -26,6 +27,7 @@ pub mod authored;
 pub mod catalog;
 pub mod decompile;
 pub mod generated;
+pub mod hugo;
 pub mod instructions;
 pub mod keywords;
 pub mod links;

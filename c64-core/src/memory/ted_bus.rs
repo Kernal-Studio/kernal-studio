@@ -97,7 +97,6 @@ impl Memory {
         }
     }
 
-    /// Where `addr` is for the CPU of a TED machine.
     /// The TED and the ROM map, for the debugger (`None` on a C64 or C128).
     pub fn ted_view(&self) -> Option<crate::ted::TedView> {
         let part = self.ted.as_deref()?;
@@ -108,6 +107,7 @@ impl Memory {
         Some(view)
     }
 
+    /// Where `addr` is for the CPU of a TED machine.
     pub(super) fn ted_region(&self, addr: u16) -> Region {
         let part = self.ted_part();
         match addr {
@@ -157,7 +157,9 @@ impl Memory {
                 self.d1551().map_or(0xff, |d| d.host_read(addr as u8 & 7))
             }
             0xff13 => part.ted.peek_charset(part.rom_on),
-            0xff00..=0xff3f => part.ted.peek((addr & 0x3f) as u8, self.ted_keys()),
+            0xff08 => part.ted.peek(0x08, self.ted_keys()),
+            // The other registers do not need the keys.
+            0xff00..=0xff3f => part.ted.peek((addr & 0x3f) as u8, 0xff),
             // User port, 1551 and the other holes, the C16's ACIA: nothing
             // answers.
             _ => 0xff,
