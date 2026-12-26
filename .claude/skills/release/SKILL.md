@@ -9,7 +9,8 @@ Decision 0004. Two pull requests; everything else is automatic. Merging the firs
 **publishes** the version: only do it when the user says so for this version.
 
 0. **Manual**: `../docs/scripts/shots.py status` tells what the version makes out of date (skill
-   `user-manual`).
+   `user-manual`). Its pull requests wait in `../docs` and `../site`
+   (`gh pr list -R Kernal-Studio/docs`, `-R Kernal-Studio/kernal-studio.github.io`).
 1. **Look**: `python3 packaging/release.py prepare --dry-run` shows the version and the changelog, and
    pushes nothing. New features (`enhancement`) raise MINOR, the rest raises PATCH. Wrong section or
    title: correct the label or the title of the pull request on GitHub. Another number: give it
@@ -20,6 +21,8 @@ Decision 0004. Two pull requests; everything else is automatic. Merging the firs
 3. **Merge** it once the CI is green and the user agrees: `gh pr merge <n> --merge --delete-branch`.
 4. The `Release` workflow builds the three packages, then makes the tag `vX.Y.Z` and the release with the
    packages and the changelog. Follow it with `gh run watch`, then check `gh release view vX.Y.Z`.
+   Once the release is there, merge the waiting pull requests of `docs`, then of the site: this is what
+   puts the manual of the version online.
 5. **Return to develop**: `python3 packaging/release.py finish` opens the pull request that brings `master`
    back and raises the version for the `X.Y.Z-dev` builds. Merge it the same way. `prepare` refuses to
    run for the next version until this is done.

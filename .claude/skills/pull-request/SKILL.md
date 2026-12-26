@@ -1,6 +1,6 @@
 ---
 name: pull-request
-description: The Git flow of Kernal Studio - master is the published version, develop the next one, and both only change through pull requests. Covers the issue, the branch made from develop, commits, the pull request to develop and its label (which decides the next version and the section of the changelog), the CI, the merge, and the local Git hooks (.githooks). Use before starting a change that will be committed, and when asked to commit, push, make a branch, open an issue or a pull request, or fix a red CI - in French "ouvre une issue", "fais une branche", "commite", "pousse", "ouvre la PR", "fusionne", "le CI est rouge". To publish a version, use `release`.
+description: The Git flow of Kernal Studio - master is the published version, develop the next one, and both only change through pull requests. Covers the issue, the branch made from develop, commits, the pull request to develop and its label (which decides the next version and the section of the changelog), the CI, the merge, what follows it (issue label, pull requests of the manual and the site), and the local Git hooks (.githooks). Use before starting a change that will be committed, and when asked to commit, push, make a branch, open an issue or a pull request, or fix a red CI - in French "ouvre une issue", "fais une branche", "commite", "pousse", "ouvre la PR", "fusionne", "le CI est rouge". To publish a version, use `release`.
 ---
 
 # From a change to develop
@@ -37,10 +37,16 @@ them: branch from `develop`, then a pull request to `develop`. Only `release/vX.
    the pull request. No package is built. `manual.yml` only warns about the pages of the manual to look at (skill `user-manual`). Fix what is red; rerun a job only when its runner failed.
 7. **Merge**, when the user asks for it: `gh pr merge <n> --merge --delete-branch`. Always a merge commit,
    never a squash or a rebase: `packaging/release.py` finds what a release contains from them.
-
 8. **Mark the issues** the pull request closes, once merged:
    `gh issue edit <n> --add-label "pending release"`. `gh issue list --label "pending release"` then
    shows what is done and waits for the release; `gh issue list --search '-label:"pending release"'` what is left to do.
+9. **Manual and site, without being asked**: as soon as a pull request that changes what the user sees
+   or does is merged, update the manual (skill `user-manual`, "Update after a change of the IDE") and
+   open its pull request in `../docs`; same in `../site` if one of its own pages (features, emulator,
+   KernalKompiler, install, home) is concerned. Nothing visible changed: no pull request, say so.
+   They are **merged with the release**, not before: `master` of these repositories is public at once,
+   for users who have the published version. While one is still open, add to its branch: two branches
+   would conflict in `dist/`.
 
 The issue stays open until the release: GitHub closes issues when `master` is reached, and the
 release pull request repeats the `Closes #…` lines.
