@@ -524,7 +524,7 @@ fn check_label(v: f64, is_label: bool, pos: Pos) -> Result<f64, EvalError> {
 }
 
 /// Directives of the assembler, without their dot.
-const DIRECTIVES: &[&str] = &[
+pub const DIRECTIVES: &[&str] = &[
     "align", "byte", "const", "encoding", "fill", "import", "label", "text", "word",
 ];
 

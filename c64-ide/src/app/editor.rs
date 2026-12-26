@@ -115,6 +115,7 @@ impl IdeApp {
         } else {
             Default::default()
         };
+        let completed = focused && self.completion_keys(ui.ctx(), i);
         let font = FontId::new(self.font_size, crate::fonts::editor_family());
         let theme = self.shown_themes().1.clone();
         // Breakpoints and line being executed (machine paused).
@@ -136,7 +137,7 @@ impl IdeApp {
             (None, false)
         };
         let doc = &mut self.docs[i];
-        let mut scroll_to_cursor = doc.folding.take_scroll();
+        let mut scroll_to_cursor = doc.folding.take_scroll() | completed;
         let editor_id = editor_id(area, &doc.path);
         if focused {
             share_undo(ui.ctx(), doc, editor_id);
@@ -172,6 +173,7 @@ impl IdeApp {
         // The keys handled here never reach the TextEdit, which would
         // otherwise keep the cursor in view itself (Enter on the last line).
         scroll_to_cursor |= indent_keys(ui, editor_id, &mut doc.text);
+        let typed = focused && super::complete::typed_word(ui.ctx());
 
         let line_count = doc.text.split('\n').count().max(1);
         let mut gutter = Gutter::new(ui, &theme, &font, bp_lines, exec_line, &hunks, line_count);
@@ -284,6 +286,7 @@ impl IdeApp {
             self.cursor = output
                 .cursor_range
                 .map(|r| self.docs[i].line_col(r.primary.index.0));
+            self.show_completion(ui, i, &output, typed);
         }
         self.editor_menu(ui, i, &output);
     }

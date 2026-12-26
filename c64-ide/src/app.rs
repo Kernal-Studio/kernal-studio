@@ -1,6 +1,7 @@
 //! egui application: menus, project tree, tabs and editor.
 
 mod actions;
+mod complete;
 mod debug;
 mod dialogs;
 mod editor;
@@ -20,6 +21,7 @@ mod tree;
 mod view_state;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -151,6 +153,9 @@ pub struct IdeApp {
     /// Definitions of the other sources of the project, read while Ctrl is
     /// held over a name of the editor.
     link_sources: Option<Vec<Source>>,
+    /// Words suggested while typing (decision 0052).
+    completion: crate::completion::Completion,
+    project_names: complete::ProjectNames,
     /// Where the names of the other KickAss files are defined, read while
     /// Ctrl is held (decision 0036): path, text, places.
     definition_sources: Option<Vec<DefinitionSource>>,
@@ -241,6 +246,8 @@ impl IdeApp {
             help: Default::default(),
             hover: None,
             link_sources: None,
+            completion: Default::default(),
+            project_names: Default::default(),
             definition_sources: None,
             link_doc: None,
             back: Vec::new(),
@@ -280,6 +287,7 @@ impl IdeApp {
         );
         app.load_chargen();
         crate::indent::set_tab_width(config::read_tab_width(app.emu.config_path()));
+        app.completion.automatic = config::read_completion(app.emu.config_path());
         // Project from the command line, otherwise the last one opened.
         let path = project_path.or_else(|| app.recent.first().filter(|p| p.is_dir()).cloned());
         if let Some(path) = path {
@@ -505,6 +513,7 @@ impl IdeApp {
         // editors' CHARGEN are reloaded here.
         self.load_chargen();
         crate::indent::set_tab_width(config::read_tab_width(self.emu.config_path()));
+        self.completion.automatic = config::read_completion(self.emu.config_path());
         if saved.sid_changed {
             self.default_sid = config::read_sid_model(self.emu.config_path());
             self.apply_sid_model();

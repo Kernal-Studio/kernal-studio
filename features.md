@@ -60,6 +60,8 @@ debug it, all in one application.
 - **Folding** of indented blocks and of regions (`//region Description` … `//endregion`).
 - **Find and replace** in the file, with match case and whole word, and **in the whole project**,
   with a preview where files and lines can be left out.
+- **Completion** while typing: instructions, directives, BASIC keywords of the computer, and the
+  labels, constants, macros and functions of the whole project.
 - **Go to definition** of a label, constant, macro, function, imported file or BASIC line, and
   go back.
 - **Go to line**, with an optional column.
@@ -278,6 +280,7 @@ On macOS, Cmd replaces Ctrl, except in Ctrl+Space and Ctrl+Tab.
 | F3 / Shift+F3 | Next / previous result |
 | Ctrl+Shift+F / Ctrl+Shift+H | Find / replace in the project |
 | Ctrl+G | Go to line |
+| Ctrl+Shift+Space | Suggest words |
 | F2 or Ctrl+click / Alt+Left | Go to definition / go back |
 | Ctrl+Shift+click | Show the address in the Memory panel |
 | F4 / Shift+F4 / Ctrl+F4 | Fold or unfold the block / fold all / unfold all |
@@ -328,5 +331,4 @@ On macOS, Cmd replaces Ctrl, except in Ctrl+Space and Ctrl+Tab.
 - **C128**: no CP/M and no 1571 drive.
 - **Disk drive**: one only, as device 8.
 - **Cartridges**: Final Cartridge, Retro Replay and similar ones are not supported.
-- **Code editor**: no automatic completion.
 - **Git**: no pull or merge.

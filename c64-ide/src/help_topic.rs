@@ -68,6 +68,17 @@ impl HoverData {
         Some((found.0.clone(), found.1.clone()))
     }
 
+    /// What an instruction or a directive (without its dot) does, in a few
+    /// words; `None` without the packs.
+    pub fn title(&self, word: &str, is_directive: bool) -> Option<&str> {
+        if is_directive {
+            let (_, k) = self.directives.as_ref()?;
+            return k.lookup(word).map(|k| k.summary.as_str());
+        }
+        let mut sets = self.set(CPU_MANUAL).into_iter().chain(&self.sets);
+        sets.find_map(|(_, s)| Some(s.lookup(word)?.title.as_str()))
+    }
+
     fn directive(&self, word: &str) -> Option<(String, Keyword)> {
         let (m, k) = self.directives.as_ref()?;
         Some((m.clone(), k.lookup(word)?.clone()))
@@ -114,6 +125,11 @@ fn cpu_at(tokens: &[Token], text: &str, byte: usize) -> Cpu {
         };
     }
     cpu
+}
+
+/// Whether the source chose a 65C02 or a DTV before `byte`.
+pub fn other_cpu_at(tokens: &[Token], text: &str, byte: usize) -> bool {
+    cpu_at(tokens, text, byte) != Cpu::Nmos
 }
 
 #[derive(Debug, Clone)]

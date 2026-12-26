@@ -24,7 +24,7 @@ pub const ILLEGAL_MNEMONICS: &[&str] = &[
 ];
 
 /// Instructions specific to the 65C02 and the C64 DTV (`.cpu _65c02` / `.cpu dtv`).
-const OTHER_CPU_MNEMONICS: &[&str] = &[
+pub const OTHER_CPU_MNEMONICS: &[&str] = &[
     "bra", "phx", "phy", "plx", "ply", "stz", "trb", "tsb", "stp", "wai", "sac", "sir",
 ];
 
@@ -85,9 +85,9 @@ pub const DIRECTIVES: &[&str] = &[
 ];
 
 /// Sub-keywords of `.import`.
-const IMPORT_KINDS: &[&str] = &["binary", "c64", "source", "text"];
+pub const IMPORT_KINDS: &[&str] = &["binary", "c64", "source", "text"];
 
-const PREPROCESSOR: &[&str] = &[
+pub const PREPROCESSOR: &[&str] = &[
     "define",
     "undef",
     "if",
@@ -115,7 +115,7 @@ const KEYWORDS: &[&str] = &[
     "struct",
 ];
 
-const CONSTANTS: &[&str] = &[
+pub const CONSTANTS: &[&str] = &[
     "BLACK",
     "WHITE",
     "RED",
@@ -149,7 +149,7 @@ const OPCODE_CONSTANT_MODES: &[&str] = &[
     "IMM", "ZP", "ZPX", "ZPY", "IZPX", "IZPY", "ABS", "ABSX", "ABSY", "IND", "REL",
 ];
 
-const FUNCTIONS: &[&str] = &[
+pub const FUNCTIONS: &[&str] = &[
     "abs",
     "acos",
     "asin",

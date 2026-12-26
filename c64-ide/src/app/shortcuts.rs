@@ -63,6 +63,9 @@ pub(super) const SC_UNFOLD_ALL: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND, Key::F4);
 pub(super) const SC_FIND: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::F);
 pub(super) const SC_REPLACE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::H);
+/// Words suggested at the cursor (decision 0052).
+pub(super) const SC_COMPLETE: KeyboardShortcut =
+    KeyboardShortcut::new(Modifiers::CTRL.plus(Modifiers::SHIFT), Key::Space);
 /// Ctrl, also on macOS, where Cmd+Space belongs to the system.
 pub(super) const SC_SEARCH: KeyboardShortcut = KeyboardShortcut::new(Modifiers::CTRL, Key::Space);
 pub(super) const SC_FIND_IN_PROJECT: KeyboardShortcut =
@@ -179,6 +182,10 @@ impl IdeApp {
         ctx.input_mut(|i| {
             if i.consume_shortcut(&SC_GO_BACK) {
                 self.go_back();
+            }
+            // Before Ctrl+Space.
+            if self.active_text().is_some() && i.consume_shortcut(&SC_COMPLETE) {
+                self.completion.ask();
             }
             if i.consume_shortcut(&SC_SEARCH) {
                 self.actions.push(Action::Search(crate::finder::Tab::All));

@@ -164,8 +164,9 @@ fn match_any(s: &[u8], pos: usize, lists: &[&[&str]]) -> Option<usize> {
 /// Word lists searched together.
 type Lists = &'static [&'static [&'static str]];
 
-fn tokenize_dialect(text: &str, dialect: Dialect) -> Vec<Token> {
-    let (keywords, functions, constants): (Lists, Lists, Lists) = match dialect {
+/// Keywords, functions and system variables of a BASIC.
+fn words(dialect: Dialect) -> (Lists, Lists, Lists) {
+    match dialect {
         Dialect::V7 => (
             &[KEYWORDS, KEYWORDS_V35, KEYWORDS_V7],
             &[FUNCTIONS, FUNCTIONS_V35, FUNCTIONS_V7],
@@ -177,7 +178,21 @@ fn tokenize_dialect(text: &str, dialect: Dialect) -> Vec<Token> {
             &[CONSTANTS, CONSTANTS_V35],
         ),
         Dialect::V2 => (&[KEYWORDS], &[FUNCTIONS], &[CONSTANTS]),
-    };
+    }
+}
+
+/// Keywords and functions of the BASIC of `language`, for the completion.
+pub fn all_words(language: super::Language) -> impl Iterator<Item = &'static str> {
+    let (keywords, functions, _) = words(match language {
+        super::Language::Basic7 => Dialect::V7,
+        super::Language::Basic35 => Dialect::V35,
+        _ => Dialect::V2,
+    });
+    keywords.iter().chain(functions).copied().flatten().copied()
+}
+
+fn tokenize_dialect(text: &str, dialect: Dialect) -> Vec<Token> {
+    let (keywords, functions, constants) = words(dialect);
     let s = text.as_bytes();
     let n = s.len();
     let mut tokens = Vec::new();
