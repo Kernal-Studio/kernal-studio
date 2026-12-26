@@ -25,8 +25,8 @@ use std::sync::Arc;
 
 use c64_i18n::tr;
 use egui::{
-    Align, Align2, Color32, FontId, Key, KeyboardShortcut, Layout, Modifiers, Rect, Response,
-    RichText, Sense, Stroke, TextBuffer, Ui, Vec2,
+    Align, Color32, FontId, Key, KeyboardShortcut, Layout, Modifiers, Rect, Response, RichText,
+    Sense, Stroke, TextBuffer, Ui, Vec2,
 };
 
 use crate::about_ui::{AboutEvent, AboutWindow};
@@ -99,6 +99,8 @@ pub struct IdeApp {
     rewinding: bool,
     snapshots: crate::snapshots_ui::SnapshotsView,
     compile: CompilePanel,
+    /// Errors and warnings of the last build, for the files opened later.
+    build_marks: Vec<Arc<crate::build_marks::FileMarks>>,
     /// Position where to put the editor cursor on the next frame.
     pending_goto: Option<(usize, usize)>,
     /// Characters to select in the editor on the next frame (search result).
@@ -205,6 +207,7 @@ impl IdeApp {
             rewinding: false,
             snapshots: Default::default(),
             compile: CompilePanel::new(),
+            build_marks: Vec::new(),
             pending_goto: None,
             pending_select: None,
             selected_result: None,
@@ -369,6 +372,10 @@ impl IdeApp {
     /// Shows the result of a build, and runs the program if asked.
     fn build_finished(&mut self, done: crate::compile::Finished) {
         self.status = self.compile.summary();
+        self.build_marks = done.marks;
+        for doc in &mut self.docs {
+            doc.set_marks(crate::build_marks::of_file(&self.build_marks, &doc.path));
+        }
         if done.prg.is_none() {
             // Failure: show the errors.
             self.layout.set_open(Pane::Compiler, true);

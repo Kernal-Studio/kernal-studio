@@ -147,6 +147,7 @@ impl IdeApp {
         }
         let mut doc = Document::open(path)?;
         doc.set_git_base(self.git.head_text(path));
+        doc.set_marks(crate::build_marks::of_file(&self.build_marks, path));
         doc.folding.restore(&doc.text, self.folds.of(path));
         Ok(doc)
     }

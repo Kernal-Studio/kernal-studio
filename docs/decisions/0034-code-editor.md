@@ -44,3 +44,16 @@ The word under the mouse comes from the lexer. The tooltip shows the instruction
 from the documentation packs (decision 0048), highlights the addressing mode written, and stays
 open while the mouse is on it so that its link can be clicked. F1 opens the page, except when
 the C64 has the keyboard. The last `.cpu` before the pointer chooses the instruction set.
+
+### Errors and warnings of the build (`build_marks.rs`)
+
+- **The word is underlined with a wave, the number of its line is framed**, in the colour of errors
+  or warnings of the interface. The frame takes no room in the gutter and cannot be mistaken for a
+  breakpoint. The header of a folded block carries the marks of its hidden lines.
+- **The message shows under the mouse**, on the word (above the hover help, if any) or on the
+  number.
+- The assemblers give one position, not a range: the word at this place is underlined, or the whole
+  line if there is nothing there.
+- **A mark follows its line and goes away when the line changes**: the text is compared with the one
+  that was built (`diff.rs`, as the Git marks). Undoing the change brings it back. The next build
+  replaces all the marks; those of a file opened later are kept for it.

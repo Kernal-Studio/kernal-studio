@@ -13,6 +13,7 @@ use egui::text::LayoutJob;
 
 use crate::areas::{AreaId, DocId};
 use crate::asset_ui::AssetEditor;
+use crate::build_marks::{FileMarks, Mark};
 use crate::diff::Hunk;
 use crate::folding::{Fold, Folding};
 use crate::help_ui::HelpTab;
@@ -67,6 +68,10 @@ pub struct Document {
     git_base: Option<Arc<String>>,
     /// Differences with `git_base`, recomputed when the text changes.
     diff_cache: Option<(u64, Arc<Vec<Hunk>>)>,
+    /// Errors and warnings of the last build.
+    marks: Option<Arc<FileMarks>>,
+    /// Those of the current text, recomputed when it changes.
+    marks_cache: Option<(u64, Arc<Vec<Mark>>)>,
     /// Date and size of the file when the tab last read or wrote it.
     disk_stamp: Option<Stamp>,
     /// Change on disk waiting for an answer (bar above the text).
@@ -158,6 +163,8 @@ impl Document {
             tokens_cache: None,
             git_base: None,
             diff_cache: None,
+            marks: None,
+            marks_cache: None,
             disk_stamp: None,
             disk_change: None,
         }
@@ -462,6 +469,31 @@ impl Document {
                 let d = Arc::new(crate::diff::hunks(base, &self.text));
                 self.diff_cache = Some((hash, d.clone()));
                 d
+            }
+        }
+    }
+
+    pub fn set_marks(&mut self, marks: Option<Arc<FileMarks>>) {
+        self.marks = marks;
+        self.marks_cache = None;
+    }
+
+    /// Errors and warnings of the last build whose line did not change since, kept while
+    /// the text does not change.
+    pub fn marks(&mut self) -> Arc<Vec<Mark>> {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let Some(built) = &self.marks else {
+            return Arc::default();
+        };
+        let mut hasher = DefaultHasher::new();
+        self.text.hash(&mut hasher);
+        let hash = hasher.finish();
+        match &self.marks_cache {
+            Some((h, marks)) if *h == hash => marks.clone(),
+            _ => {
+                let marks = Arc::new(built.in_text(&self.text));
+                self.marks_cache = Some((hash, marks.clone()));
+                marks
             }
         }
     }
