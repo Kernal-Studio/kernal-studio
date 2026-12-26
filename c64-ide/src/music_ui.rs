@@ -15,7 +15,9 @@ use egui::{
     Align2, Color32, DragValue, Key, Pos2, Rect, RichText, Sense, Slider, Stroke, Ui, Vec2,
 };
 
-use crate::asset_ui::{AssetContext, EditorAction, SC_UNDO, Undo, export_tools, tool_spacing};
+use crate::asset_ui::{
+    AssetContext, EditorAction, Step, Undo, export_tools, history_buttons, tool_spacing,
+};
 use crate::assets::music::{
     COMMANDS, Instrument, MAX_EFFECTS, MAX_INSTRUMENTS, MAX_PATTERNS, MAX_POSITIONS, MAX_ROWS,
     MAX_SONGS, MAX_SPEED, MAX_TOTAL_POSITIONS, MAX_TOTAL_WAVE_STEPS, MAX_TRANSPOSE, MAX_WAVE_STEPS,
@@ -311,7 +313,7 @@ impl MusicEditor {
         context: &AssetContext,
         path: &Path,
         export_name: &str,
-        undo: bool,
+        step: Option<Step>,
     ) -> EditorAction {
         let mut action = EditorAction::None;
         if let Some(p) = &self.playback
@@ -337,7 +339,7 @@ impl MusicEditor {
         // The widgets change the music directly; what changed is seen at the
         // end.
         let before = self.music.clone();
-        let mut undone = undo && self.undo_last();
+        let mut stepped = step.is_some_and(|step| self.step_history(step));
         self.clamp();
 
         let mut exported = EditorAction::None;
@@ -360,10 +362,8 @@ impl MusicEditor {
             )
             .on_hover_text(tr!("Number of rows the cursor moves down after each note"));
             ui.separator();
-            let hint = crate::menu::shortcut_text(ui.ctx(), &SC_UNDO);
-            let some = !self.undo.is_empty();
-            if tool_button(ui, Symbol::Undo, some, false, tr!("Undo"), &hint).clicked() {
-                undone |= self.undo_last();
+            if let Some(step) = history_buttons(ui, &self.undo) {
+                stepped |= self.step_history(step);
                 self.clamp();
             }
             ui.separator();
@@ -403,7 +403,7 @@ impl MusicEditor {
 
         if self.music != before {
             self.version += 1;
-            if undone {
+            if stepped {
                 action = EditorAction::Save;
             } else {
                 if !self.editing {
@@ -446,15 +446,10 @@ impl MusicEditor {
         }
     }
 
-    fn undo_last(&mut self) -> bool {
+    /// Returns true if the music changed.
+    fn step_history(&mut self, step: Step) -> bool {
         self.editing = false;
-        match self.undo.pop() {
-            Some(m) => {
-                self.music = m;
-                true
-            }
-            None => false,
-        }
+        self.undo.step(step, &mut self.music)
     }
 
     /// Keeps the selections inside the music.
@@ -756,7 +751,6 @@ impl MusicEditor {
         Ok(())
     }
 
-    /// Returns true if a change was undone.
     fn play_buttons(&mut self, ui: &mut Ui, context: &AssetContext, status: &Status) {
         let can_play = context.sound.is_some();
         let no_sound = tr!(

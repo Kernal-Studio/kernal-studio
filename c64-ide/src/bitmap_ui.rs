@@ -8,8 +8,8 @@ use c64_i18n::tr;
 use egui::{Color32, Event, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 
 use crate::asset_ui::{
-    EditorAction, Imported, SC_UNDO, Undo, c64_color, color_combo, color_name, export_tools,
-    pick_import, tool_spacing,
+    EditorAction, Imported, Step, Undo, c64_color, color_combo, color_name, export_tools,
+    history_buttons, pick_import, tool_spacing,
 };
 use crate::assets::bitmap::{self, Bitmap, Clash, HEIGHT, WIDTH};
 use crate::assets::pixels::{Block, CellRect};
@@ -25,17 +25,6 @@ const PIXEL_GRID_ZOOM: f32 = 6.0;
 const CELL_GRID_ZOOM: f32 = 2.0;
 /// Room of the preview beside the picture.
 const SIDE_WIDTH: f32 = WIDTH as f32 + 16.0;
-
-pub const SC_REDO: egui::KeyboardShortcut = egui::KeyboardShortcut::new(Modifiers::COMMAND, Key::Y);
-const SC_REDO_SHIFT: egui::KeyboardShortcut =
-    egui::KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::Z);
-
-/// Ctrl+Y or Ctrl+Shift+Z. To be read before Ctrl+Z, which would take the
-/// second one.
-pub fn redo_requested(ui: &Ui) -> bool {
-    !ui.ctx().egui_wants_keyboard_input()
-        && ui.input_mut(|i| i.consume_shortcut(&SC_REDO_SHIFT) || i.consume_shortcut(&SC_REDO))
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tool {
@@ -123,7 +112,6 @@ pub struct BitmapEditor {
     /// Wheel movement not yet turned into a zoom step.
     wheel: f32,
     undo: Undo<Bitmap>,
-    redo: Undo<Bitmap>,
     gesture: Option<Gesture>,
     selection: Option<CellRect>,
     floating: Option<Floating>,
@@ -178,7 +166,6 @@ impl BitmapEditor {
             origin: Vec2::ZERO,
             wheel: 0.0,
             undo: Undo::new(),
-            redo: Undo::new(),
             gesture: None,
             selection: None,
             floating: None,
@@ -193,7 +180,6 @@ impl BitmapEditor {
         self.bitmap = bitmap;
         self.version += 1;
         self.undo = Undo::new();
-        self.redo = Undo::new();
         self.gesture = None;
         self.floating = None;
     }
@@ -203,7 +189,6 @@ impl BitmapEditor {
         self.gesture = None;
         self.floating = None;
         self.undo.push(&self.bitmap);
-        self.redo = Undo::new();
         self.bitmap = bitmap;
         self.version += 1;
     }
@@ -222,7 +207,6 @@ impl BitmapEditor {
             return EditorAction::None;
         }
         self.undo.push(&before);
-        self.redo = Undo::new();
         self.version += 1;
         EditorAction::Save
     }
@@ -233,20 +217,10 @@ impl BitmapEditor {
         self.finish(before)
     }
 
-    fn step_history(&mut self, back: bool) -> EditorAction {
-        if self.gesture.is_some() {
+    fn step_history(&mut self, step: Step) -> EditorAction {
+        if self.gesture.is_some() || !self.undo.step(step, &mut self.bitmap) {
             return EditorAction::None;
         }
-        let (from, to) = if back {
-            (&mut self.undo, &mut self.redo)
-        } else {
-            (&mut self.redo, &mut self.undo)
-        };
-        let Some(state) = from.pop() else {
-            return EditorAction::None;
-        };
-        to.push(&self.bitmap);
-        self.bitmap = state;
         self.version += 1;
         EditorAction::Save
     }
@@ -385,8 +359,7 @@ impl BitmapEditor {
         ui: &mut Ui,
         path: &Path,
         export_name: &str,
-        undo: bool,
-        redo: bool,
+        step: Option<Step>,
         keyboard: bool,
     ) -> EditorAction {
         let mut action = EditorAction::None;
@@ -395,8 +368,8 @@ impl BitmapEditor {
                 *action = a;
             }
         };
-        if undo || redo {
-            set(self.step_history(undo), &mut action);
+        if let Some(step) = step {
+            set(self.step_history(step), &mut action);
         }
         if keyboard && !ui.ctx().egui_wants_keyboard_input() {
             set(self.keys(ui), &mut action);
@@ -524,16 +497,8 @@ impl BitmapEditor {
 
     fn picture_row(&mut self, ui: &mut Ui, path: &Path) -> EditorAction {
         let mut action = EditorAction::None;
-        for (back, symbol, label, shortcut) in [
-            (true, Symbol::Undo, tr!("Undo"), &SC_UNDO),
-            (false, Symbol::Refresh, tr!("Redo"), &SC_REDO),
-        ] {
-            let history = if back { &self.undo } else { &self.redo };
-            let enabled = !history.is_empty();
-            let hint = crate::menu::shortcut_text(ui.ctx(), shortcut);
-            if tool_button(ui, symbol, enabled, false, label, &hint).clicked() {
-                action = self.step_history(back);
-            }
+        if let Some(step) = history_buttons(ui, &self.undo) {
+            action = self.step_history(step);
         }
         ui.separator();
         let hint = tr!(
@@ -1312,11 +1277,11 @@ mod tests {
         assert_eq!(e.bitmap.get(20, 20), 1, "Shift: a square");
 
         assert!(matches!(e.finish(g.base), EditorAction::Save));
-        e.step_history(true);
+        e.step_history(Step::Undo);
         assert_eq!(e.bitmap, Bitmap::default());
-        e.step_history(false);
+        e.step_history(Step::Redo);
         assert_eq!(e.bitmap.get(20, 20), 1);
-        assert!(matches!(e.step_history(false), EditorAction::None));
+        assert!(matches!(e.step_history(Step::Redo), EditorAction::None));
         // Nothing changed: no undo step.
         let same = e.bitmap.clone();
         assert!(matches!(e.finish(same), EditorAction::None));

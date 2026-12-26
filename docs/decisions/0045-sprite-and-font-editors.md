@@ -62,6 +62,12 @@
   the colors in use, a transparent one is background.
 - An import is one undo step.
 
+### Undo and redo
+
+The same in the four asset editors (`Undo` in `asset_ui.rs`): 100 steps of whole states, Ctrl+Z,
+Ctrl+Y or Ctrl+Shift+Z, two buttons in the tool row. A change after an undo forgets what was
+undone. A stroke that changes no pixel is not a step.
+
 ## Checks
 
 `sprite_and_font_from_editors_on_screen` (c64-ide) compares, pixel for pixel, a sprite and
@@ -69,4 +75,4 @@ characters drawn in the editors with the picture of a program that imports them.
 
 ## Not done
 
-Copying whole sprites or characters in the table, paste with transparency, PNG export, redo.
+Copying whole sprites or characters in the table, paste with transparency, PNG export.

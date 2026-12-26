@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use c64_i18n::{tr, tr_noop};
-use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
+use egui::{
+    Color32, Key, KeyboardShortcut, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2,
+};
 
 use crate::assets::bitmap::{self, Bitmap};
 use crate::assets::font::{CHARS, CharSet, Font};
@@ -19,7 +21,7 @@ use crate::assets::pixels::Picture;
 use crate::assets::sid_file::{self, SidTune};
 use crate::assets::sprites::{self, Sprite, SpriteSheet};
 use crate::assets::{self, export_paths, write_generated_asm};
-use crate::bitmap_ui::{BitmapEditor, redo_requested};
+use crate::bitmap_ui::BitmapEditor;
 use crate::document::{Stamp, stamp};
 use crate::icons::{Symbol, tool_arrow, tool_button, tool_menu};
 use crate::music_ui::{MusicEditor, SidViewer};
@@ -452,9 +454,7 @@ impl AssetEditor {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let redo =
-            context.keyboard && matches!(self.editor, Editor::Bitmap(_)) && redo_requested(ui);
-        let undo = context.keyboard && undo_requested(ui);
+        let step = context.keyboard.then(|| step_requested(ui)).flatten();
         // One scroll position and one set of widgets per file.
         let action = egui::ScrollArea::both()
             .id_salt(("asset", &self.path))
@@ -462,25 +462,25 @@ impl AssetEditor {
             .show(ui, |ui| match &mut self.editor {
                 Editor::Sprites(e) => {
                     let before = e.version;
-                    let action = e.ui(ui, &export_name, undo, context.keyboard);
+                    let action = e.ui(ui, &export_name, step, context.keyboard);
                     self.dirty |= e.version != before;
                     action
                 }
                 Editor::Font(e) => {
                     let before = e.version;
-                    let action = e.ui(ui, context.chargen, &export_name, undo, context.keyboard);
+                    let action = e.ui(ui, context.chargen, &export_name, step, context.keyboard);
                     self.dirty |= e.version != before;
                     action
                 }
                 Editor::Bitmap(e) => {
                     let before = e.version;
-                    let action = e.ui(ui, &self.path, &export_name, undo, redo, context.keyboard);
+                    let action = e.ui(ui, &self.path, &export_name, step, context.keyboard);
                     self.dirty |= e.version != before;
                     action
                 }
                 Editor::Music(e) => {
                     let before = e.version;
-                    let action = e.ui(ui, context, &self.path, &export_name, undo);
+                    let action = e.ui(ui, context, &self.path, &export_name, step);
                     self.dirty |= e.version != before;
                     action
                 }
@@ -813,38 +813,103 @@ fn line_cells(from: (usize, usize), to: (usize, usize)) -> Vec<(usize, usize)> {
     out
 }
 
-/// Simple undo history: complete states.
-pub struct Undo<T: Clone> {
-    states: Vec<T>,
+/// Undo and redo history: complete states.
+pub struct Undo<T> {
+    done: Vec<T>,
+    /// Steps undone, the last one first to come back.
+    undone: Vec<T>,
 }
 
-impl<T: Clone> Undo<T> {
+impl<T: Clone + PartialEq> Undo<T> {
     pub fn new() -> Self {
-        Self { states: Vec::new() }
-    }
-
-    pub fn push(&mut self, state: &T) {
-        self.states.push(state.clone());
-        if self.states.len() > UNDO_LIMIT {
-            self.states.remove(0);
+        Self {
+            done: Vec::new(),
+            undone: Vec::new(),
         }
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.states.is_empty()
+    /// Keeps the state before a change, which takes the place of what was
+    /// undone.
+    pub fn push(&mut self, state: &T) {
+        self.undone.clear();
+        self.done.push(state.clone());
+        if self.done.len() > UNDO_LIMIT {
+            self.done.remove(0);
+        }
     }
 
-    pub fn pop(&mut self) -> Option<T> {
-        self.states.pop()
+    /// A change too small to be a step: what was undone would bring back the
+    /// state without it.
+    pub fn forget_undone(&mut self) {
+        self.undone.clear();
+    }
+
+    pub fn can(&self, step: Step) -> bool {
+        match step {
+            Step::Undo => !self.done.is_empty(),
+            Step::Redo => !self.undone.is_empty(),
+        }
+    }
+
+    /// Replaces `current` by the state before or after it. False if there is
+    /// none.
+    pub fn step(&mut self, step: Step, current: &mut T) -> bool {
+        let (from, to) = match step {
+            Step::Undo => (&mut self.done, &mut self.undone),
+            Step::Redo => (&mut self.undone, &mut self.done),
+        };
+        // A state that changes nothing would look like a dead key.
+        while let Some(state) = from.pop() {
+            if state != *current {
+                to.push(std::mem::replace(current, state));
+                return true;
+            }
+        }
+        false
     }
 }
 
-pub const SC_UNDO: egui::KeyboardShortcut =
-    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Z);
+/// A move in the history.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Undo,
+    Redo,
+}
 
-/// Ctrl+Z, unless a text field has the keyboard: it has its own history.
-fn undo_requested(ui: &Ui) -> bool {
-    !ui.ctx().egui_wants_keyboard_input() && ui.input_mut(|i| i.consume_shortcut(&SC_UNDO))
+const SC_UNDO: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
+const SC_REDO: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Y);
+const SC_REDO_SHIFT: KeyboardShortcut =
+    KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::Z);
+
+/// Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, unless a text field has the keyboard: it
+/// has its own history.
+fn step_requested(ui: &Ui) -> Option<Step> {
+    if ui.ctx().egui_wants_keyboard_input() {
+        return None;
+    }
+    ui.input_mut(|i| {
+        // Before Ctrl+Z, which would take Ctrl+Shift+Z.
+        if i.consume_shortcut(&SC_REDO_SHIFT) || i.consume_shortcut(&SC_REDO) {
+            Some(Step::Redo)
+        } else {
+            i.consume_shortcut(&SC_UNDO).then_some(Step::Undo)
+        }
+    })
+}
+
+/// Undo and redo in the tool row of an editor.
+pub fn history_buttons<T: Clone + PartialEq>(ui: &mut Ui, history: &Undo<T>) -> Option<Step> {
+    let mut clicked = None;
+    for (step, symbol, name, shortcut) in [
+        (Step::Undo, Symbol::Undo, tr!("Undo"), &SC_UNDO),
+        (Step::Redo, Symbol::Refresh, tr!("Redo"), &SC_REDO),
+    ] {
+        let hint = crate::menu::shortcut_text(ui.ctx(), shortcut);
+        if tool_button(ui, symbol, history.can(step), false, name, &hint).clicked() {
+            clicked = Some(step);
+        }
+    }
+    clicked
 }
 
 /// Applies a change of the pixel tool through `set`, inside a grid of
@@ -927,6 +992,8 @@ struct SpriteEditor {
     /// Color source painted with the primary button (0 to 3).
     source: u8,
     undo: Undo<SpriteSheet>,
+    /// The stroke in progress is in the history: from its first change.
+    stroke_kept: bool,
     preview: Option<egui::TextureHandle>,
     preview_version: u64,
     version: u64,
@@ -942,6 +1009,7 @@ impl SpriteEditor {
             current: 0,
             source: 1,
             undo: Undo::new(),
+            stroke_kept: false,
             preview: None,
             preview_version: u64::MAX,
             version: 0,
@@ -967,15 +1035,21 @@ impl SpriteEditor {
         EditorAction::Save
     }
 
-    fn ui(&mut self, ui: &mut Ui, export_name: &str, undo: bool, keyboard: bool) -> EditorAction {
+    fn ui(
+        &mut self,
+        ui: &mut Ui,
+        export_name: &str,
+        step: Option<Step>,
+        keyboard: bool,
+    ) -> EditorAction {
         let mut action = EditorAction::None;
         let set = |a: EditorAction, action: &mut EditorAction| {
             if !matches!(a, EditorAction::None) {
                 *action = a;
             }
         };
-        if undo {
-            set(self.undo_last(), &mut action);
+        if let Some(step) = step {
+            set(self.step_history(step), &mut action);
         }
         self.current = self.current.min(self.sheet.sprites.len() - 1);
 
@@ -1009,13 +1083,15 @@ impl SpriteEditor {
             });
             if self.tool.painting() {
                 if input.started {
-                    self.undo.push(&self.sheet);
+                    self.stroke_kept = false;
                 }
                 let value = if input.primary { self.source } else { 0 };
-                let s = &mut self.sheet.sprites[self.current];
                 for &(x, y) in &input.paint {
-                    if s.get(x, y) != value {
-                        s.set(x, y, value);
+                    if self.sheet.sprites[self.current].get(x, y) != value {
+                        if !std::mem::replace(&mut self.stroke_kept, true) {
+                            self.undo.push(&self.sheet);
+                        }
+                        self.sheet.sprites[self.current].set(x, y, value);
                         self.version += 1;
                     }
                 }
@@ -1089,6 +1165,7 @@ impl SpriteEditor {
             .on_hover_text(tr!("Name"));
         if r.changed() {
             self.sheet.sprites[self.current].name = name;
+            self.undo.forget_undone();
             self.version += 1;
         }
         if r.lost_focus() {
@@ -1191,10 +1268,8 @@ impl SpriteEditor {
             set(a, &mut action);
         }
         ui.separator();
-        let hint = crate::menu::shortcut_text(ui.ctx(), &SC_UNDO);
-        let some = !self.undo.is_empty();
-        if tool_button(ui, Symbol::Undo, some, false, tr!("Undo"), &hint).clicked() {
-            set(self.undo_last(), &mut action);
+        if let Some(step) = history_buttons(ui, &self.undo) {
+            set(self.step_history(step), &mut action);
         }
         ui.separator();
         let hint = tr!(
@@ -1307,6 +1382,7 @@ impl SpriteEditor {
             };
             if new != *anim {
                 *anim = new;
+                self.undo.forget_undone();
                 self.version += 1;
             }
             if [&r1, &r2, &r3]
@@ -1317,6 +1393,7 @@ impl SpriteEditor {
             }
         });
         if changed {
+            self.undo.forget_undone();
             self.version += 1;
             action = EditorAction::Save;
         }
@@ -1372,15 +1449,14 @@ impl SpriteEditor {
         action
     }
 
-    fn undo_last(&mut self) -> EditorAction {
-        match self.undo.pop() {
-            Some(s) => {
-                self.sheet = s;
-                self.version += 1;
-                EditorAction::Save
-            }
-            None => EditorAction::None,
+    fn step_history(&mut self, step: Step) -> EditorAction {
+        if !self.undo.step(step, &mut self.sheet) {
+            return EditorAction::None;
         }
+        // The sprite shown may not exist in the other state.
+        self.current = self.current.min(self.sheet.sprites.len() - 1);
+        self.version += 1;
+        EditorAction::Save
     }
 
     /// All the sprites side by side, at scale 2; returns the clicked one.
@@ -1453,6 +1529,8 @@ struct FontEditor {
     source: u8,
     tool: PixelTool,
     undo: Undo<Font>,
+    /// The stroke in progress is in the history: from its first change.
+    stroke_kept: bool,
     table: Option<egui::TextureHandle>,
     table_version: u64,
     version: u64,
@@ -1469,6 +1547,7 @@ impl FontEditor {
             source: 1,
             tool: PixelTool::default(),
             undo: Undo::new(),
+            stroke_kept: false,
             table: None,
             table_version: u64::MAX,
             version: 0,
@@ -1484,15 +1563,13 @@ impl FontEditor {
         EditorAction::Save
     }
 
-    fn undo_last(&mut self) -> EditorAction {
-        match self.undo.pop() {
-            Some(f) => {
-                self.font = f;
-                self.version += 1;
-                EditorAction::Save
-            }
-            None => EditorAction::None,
+    fn step_history(&mut self, step: Step) -> EditorAction {
+        if !self.undo.step(step, &mut self.font) {
+            return EditorAction::None;
         }
+        self.current = self.current.min((self.font.len() - 1) as u8);
+        self.version += 1;
+        EditorAction::Save
     }
 
     fn ui(
@@ -1500,7 +1577,7 @@ impl FontEditor {
         ui: &mut Ui,
         chargen: Option<&[u8]>,
         export_name: &str,
-        undo: bool,
+        step: Option<Step>,
         keyboard: bool,
     ) -> EditorAction {
         let mut action = EditorAction::None;
@@ -1509,8 +1586,8 @@ impl FontEditor {
                 *action = a;
             }
         };
-        if undo {
-            set(self.undo_last(), &mut action);
+        if let Some(step) = step {
+            set(self.step_history(step), &mut action);
         }
         let len = self.font.len();
         self.current = self.current.min((len - 1) as u8);
@@ -1581,11 +1658,14 @@ impl FontEditor {
                 });
                 if self.tool.painting() {
                     if input.started {
-                        self.undo.push(&self.font);
+                        self.stroke_kept = false;
                     }
                     let value = if input.primary { self.source } else { 0 };
                     for &(x, y) in &input.paint {
                         if self.font.pixel(code, x, y) != value {
+                            if !std::mem::replace(&mut self.stroke_kept, true) {
+                                self.undo.push(&self.font);
+                            }
                             self.font.set_pixel(code, x, y, value);
                             self.version += 1;
                         }
@@ -1747,10 +1827,8 @@ impl FontEditor {
             set(a, &mut action);
         }
         ui.separator();
-        let hint = crate::menu::shortcut_text(ui.ctx(), &SC_UNDO);
-        let some = !self.undo.is_empty();
-        if tool_button(ui, Symbol::Undo, some, false, tr!("Undo"), &hint).clicked() {
-            set(self.undo_last(), &mut action);
+        if let Some(step) = history_buttons(ui, &self.undo) {
+            set(self.step_history(step), &mut action);
         }
         ui.separator();
         let hint = tr!(
@@ -1999,6 +2077,59 @@ mod tests {
         assert_eq!(asset.sheet_mut().sprites[0].name, "other");
     }
 
+    #[test]
+    fn what_was_undone_comes_back_until_another_change() {
+        let (mut undo, mut n) = (Undo::new(), 0);
+        for next in 1..=3 {
+            undo.push(&n);
+            n = next;
+        }
+        assert!(!undo.can(Step::Redo) && !undo.step(Step::Redo, &mut n));
+        assert!(undo.step(Step::Undo, &mut n) && undo.step(Step::Undo, &mut n));
+        assert_eq!(n, 1);
+        assert!(undo.step(Step::Redo, &mut n));
+        assert_eq!(n, 2);
+        undo.push(&n);
+        n = 9;
+        assert!(!undo.can(Step::Redo), "another change was made");
+        // A step that changed nothing is passed over.
+        undo.push(&n);
+        assert!(undo.step(Step::Undo, &mut n));
+        assert_eq!(n, 2);
+
+        for i in 0..2 * UNDO_LIMIT {
+            undo.push(&(i + 100));
+        }
+        let mut steps = 0;
+        while undo.step(Step::Undo, &mut n) {
+            steps += 1;
+        }
+        assert_eq!(steps, UNDO_LIMIT);
+    }
+
+    /// The buttons act in the middle of a frame: what is shown must exist.
+    #[test]
+    fn undo_and_redo_keep_the_selection_inside() {
+        let mut e = SpriteEditor::new(SpriteSheet::default());
+        e.change(|e| {
+            e.sheet.sprites.push(Sprite::new("more"));
+            e.current = e.sheet.sprites.len() - 1;
+        });
+        let count = e.sheet.sprites.len();
+        assert!(matches!(e.step_history(Step::Undo), EditorAction::Save));
+        assert_eq!((e.sheet.sprites.len(), e.current), (count - 1, count - 2));
+        e.step_history(Step::Redo);
+        assert_eq!(e.sheet.sprites.len(), count);
+        assert!(matches!(e.step_history(Step::Redo), EditorAction::None));
+
+        let mut e = FontEditor::new(Font::default());
+        e.change(|e| e.font.set_len(10));
+        e.step_history(Step::Undo);
+        e.current = (e.font.len() - 1) as u8;
+        e.step_history(Step::Redo);
+        assert_eq!((e.font.len(), e.current), (10, 9));
+    }
+
     /// Decision 0038: a file changed outside the IDE is never written over
     /// without asking.
     #[test]
@@ -2037,7 +2168,7 @@ mod tests {
         let Editor::Sprites(e) = &mut doc.asset.as_mut().unwrap().editor else {
             panic!("not sprites");
         };
-        e.undo_last();
+        e.step_history(Step::Undo);
         assert_eq!(name(&mut doc), "mine");
 
         // Changed on both sides: refused until the user chooses.
