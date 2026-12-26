@@ -687,6 +687,7 @@ impl eframe::App for IdeApp {
                 }
                 GitEvent::OpenFile(path) => self.actions.push(Action::OpenFile(path)),
                 GitEvent::SaveAll => self.actions.push(Action::SaveAll),
+                GitEvent::Bases(bases) => self.take_git_bases(bases),
             }
         }
         if self.git.take_head_changed() {
@@ -694,6 +695,8 @@ impl eframe::App for IdeApp {
         }
         self.apply_emu_actions();
         self.apply_actions(&ctx);
+        self.read_git_bases();
+        self.git.start_reads(&ctx, now);
         self.sync_breakpoints();
         self.sync_folds();
         if ctx.input(|i| i.viewport().close_requested()) {

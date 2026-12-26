@@ -66,6 +66,8 @@ pub struct Document {
     /// Version of the file in the last commit of the branch (HEAD), for the
     /// gutter; `None` outside a repository or for a new file.
     git_base: Option<Arc<String>>,
+    /// `git_base` is to be read, or read again.
+    base_wanted: bool,
     /// Differences with `git_base`, recomputed when the text changes.
     diff_cache: Option<(u64, Arc<Vec<Hunk>>)>,
     /// Errors and warnings of the last build.
@@ -178,6 +180,7 @@ impl Document {
             highlight_cache: None,
             tokens_cache: None,
             git_base: None,
+            base_wanted: true,
             diff_cache: None,
             marks: None,
             marks_cache: None,
@@ -460,6 +463,17 @@ impl Document {
 
     pub fn git_base(&self) -> Option<&str> {
         self.git_base.as_deref().map(String::as_str)
+    }
+
+    /// The commit changed: the branch version is to be read again. The former
+    /// one is kept until then.
+    pub fn want_git_base(&mut self) {
+        self.base_wanted = true;
+    }
+
+    /// True once when the branch version is to be read.
+    pub fn take_base_wanted(&mut self) -> bool {
+        std::mem::take(&mut self.base_wanted) && self.is_text()
     }
 
     pub fn set_git_base(&mut self, base: Option<String>) {

@@ -28,13 +28,29 @@ impl IdeApp {
             }
             i += 1;
         }
-        for doc in self.docs.iter_mut().filter(|d| d.is_text()) {
-            doc.set_git_base(self.git.head_text(&doc.path));
-        }
+        self.docs.iter_mut().for_each(Document::want_git_base);
         if let Some(p) = &self.project {
             self.tree = p.tree();
         }
         self.hunk_popup = None;
+    }
+
+    /// Asks for the branch version of the tabs that miss it: opened, or commit
+    /// changed.
+    pub(super) fn read_git_bases(&mut self) {
+        let wanted = self
+            .docs
+            .iter_mut()
+            .filter_map(|d| d.take_base_wanted().then(|| d.path.clone()));
+        self.git.request_bases(wanted);
+    }
+
+    pub(super) fn take_git_bases(&mut self, bases: Vec<(PathBuf, Option<String>)>) {
+        for (path, base) in bases {
+            if let Some(doc) = self.docs.iter_mut().find(|d| d.is_text() && d.path == path) {
+                doc.set_git_base(base);
+            }
+        }
     }
 
     /// Every second: open text tabs and the project tree compared with the
@@ -146,7 +162,6 @@ impl IdeApp {
                 .map(Document::from_asset);
         }
         let mut doc = Document::open(path)?;
-        doc.set_git_base(self.git.head_text(path));
         doc.set_marks(crate::build_marks::of_file(&self.build_marks, path));
         doc.folding.restore(&doc.text, self.folds.of(path));
         Ok(doc)
