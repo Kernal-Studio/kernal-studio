@@ -179,20 +179,6 @@ impl MemoryMap {
         self.find(addr, |b| b == bank)
     }
 
-    /// What is documented at `addr` whatever the banking, the I/O first (for
-    /// an address written in a program, where the banking is unknown).
-    pub fn at_any(&self, addr: u16) -> Annotation<'_> {
-        let a = self.at(addr, Bank::Io);
-        if a.location.is_some() {
-            return a;
-        }
-        let b = self.find(addr, |_| true);
-        Annotation {
-            region: a.region.or(b.region),
-            location: b.location,
-        }
-    }
-
     fn find(&self, addr: u16, bank: impl Fn(Bank) -> bool) -> Annotation<'_> {
         let region = self
             .regions
@@ -385,7 +371,6 @@ mod tests {
         assert_eq!(ram.region.unwrap().name, "RAM");
         assert!(ram.location.is_none());
         assert_eq!(map.at(0x0315, Bank::Ram).location.unwrap().name, "CINV");
-        assert_eq!(map.at_any(0xD020).location.unwrap().name, "EXTCOL");
         assert_eq!(map.named("extcol").unwrap().addr, 0xD020);
         assert!(map.check().is_empty());
     }

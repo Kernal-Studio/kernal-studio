@@ -294,10 +294,6 @@ impl Roms {
         Ok(())
     }
 
-    pub fn dos1551(&self) -> Option<&[u8]> {
-        self.dos1551.as_deref()
-    }
-
     /// Names of the ROMs a TED machine needs on `standard` that are not
     /// loaded (the 3-plus-1 ROMs are optional).
     pub fn missing_ted(&self, standard: crate::VideoStandard) -> Vec<&'static str> {
@@ -1023,7 +1019,6 @@ impl Memory {
         (3 - (self.cia2.port_a() & 0x03) as u16) * 0x4000
     }
 
-    /// One clock cycle for the chips.
     /// Advances every chip by `cycles` 1 MHz cycles without the CPU (the
     /// time another processor held the bus: the Z80 of the C128 at power
     /// on, in a comparison with VICE).
@@ -1037,6 +1032,7 @@ impl Memory {
         }
     }
 
+    /// One clock cycle for the chips.
     fn tick(&mut self) {
         self.clock += 1;
         let ultimax = self
@@ -1251,19 +1247,23 @@ impl Memory {
         }
     }
 
-    /// Address of the screen memory seen by the VIC-II: 16 KB bank selected by
-    /// CIA 2 port A ($DD00, bits 0-1 inverted; an input pin is pulled up to
-    /// 1), then bits 4-7 of $D018.
-    pub fn screen_base(&self) -> u16 {
-        self.vic_bank() + ((self.vic.peek(0xd018) >> 4) as u16) * 0x0400
-    }
-
     /// Copy of the 64 KB as the CPU sees them (banking applied).
     pub fn cpu_view(&self) -> Box<[u8; 0x10000]> {
-        let mut view = Box::new([0u8; 0x10000]);
-        for (i, b) in view.iter_mut().enumerate() {
-            *b = self.peek(i as u16);
+        let mut view = self.ram.clone();
+        // On a C64 the banking is by blocks of 4 KB: those that show RAM are already there.
+        let blocks = self.ted.is_none() && self.c128_mode().is_none();
+        for (n, block) in view.as_chunks_mut::<0x1000>().0.iter_mut().enumerate() {
+            let base = (n * 0x1000) as u16;
+            if blocks && self.region(base) == Region::Ram {
+                continue;
+            }
+            for (b, addr) in block.iter_mut().zip(base..=u16::MAX) {
+                *b = self.peek(addr);
+            }
         }
+        // Processor port.
+        view[0] = self.peek(0);
+        view[1] = self.peek(1);
         view
     }
 }
@@ -1579,6 +1579,44 @@ mod tests {
         mem.ram[0xd400] = 0x22;
         mem.ram[0xe000] = 0x33;
         mem
+    }
+
+    #[test]
+    fn the_cpu_view_is_what_the_cpu_reads() {
+        let check = |mem: &Memory, what: &str| {
+            let view = mem.cpu_view();
+            for addr in 0..=u16::MAX {
+                assert_eq!(
+                    view[usize::from(addr)],
+                    mem.peek(addr),
+                    "{what} ${addr:04x}"
+                );
+            }
+        };
+        let mut mem = test_memory();
+        for (addr, b) in mem.ram.iter_mut().enumerate() {
+            *b = (addr ^ (addr >> 8)) as u8;
+        }
+        mem.write(0x0000, 0x2f);
+        // Without a cartridge, then in 8K, 16K and Ultimax modes: (EXROM, GAME).
+        for lines in [None, Some((0, 1)), Some((0, 0)), Some((1, 0))] {
+            if let Some((exrom, game)) = lines {
+                let crt = crate::cartridge::tests::crt(
+                    0,
+                    exrom,
+                    game,
+                    &[
+                        (0, 0x8000, vec![0x5c; 0x2000]),
+                        (0, 0xe000, vec![0x5d; 0x2000]),
+                    ],
+                );
+                mem.set_cartridge(Some(Cartridge::from_crt(&crt).unwrap()));
+            }
+            for port in 0x30..=0x37 {
+                mem.write(0x0001, port);
+                check(&mem, &format!("{lines:?} port ${port:02x}"));
+            }
+        }
     }
 
     /// TOD clock of CIA 1 after `seconds` (× 10) of machine time: (seconds,

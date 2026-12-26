@@ -35,8 +35,7 @@ Workspace root is `/home/damien/dev/kernal-studio/kernal-studio` (crates are top
 - `symbols.rs`: `SymbolTable::new(iter of (name, value:i64, is_label))` (values outside
   0..=$FFFF ignored; constants only by name, labels also by address). `label_at`, `labels_at`,
   `labels_in(range)`, `name_for(addr)` (`name+n`, n<=2 = `MAX_OFFSET`), `resolve(text)` (Go to:
-  `name+off`, name, then `$hex`/`hex`/`#dec`/`%bin`; name wins over hex), `value_of`,
-  `names_starting_with`.
+  `name+off`, name, then `$hex`/`hex`/`#dec`/`%bin`; name wins over hex), `value_of`.
 - `watch.rs`: `eval_watch(text, symbols, regs, peek) -> Result<WatchValue, String>`;
   `WatchValue::{Bytes(addr, Vec<u8>), Word, Value}` with `display()`. Syntax: `name|$addr`
   (byte there), `,w` word, `,1..16` bytes, anything else = `Expr` value.

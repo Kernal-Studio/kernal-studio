@@ -31,25 +31,6 @@ impl Mode {
         }
     }
 
-    /// Shape of the operand as written in a source, for example `$nnnn,X`.
-    pub fn syntax(self) -> &'static str {
-        match self {
-            // `asl` alone: KickAss takes the `a` of `asl a` for a symbol.
-            Self::Imp | Self::Acc => "",
-            Self::Imm => "#$nn",
-            Self::Zp => "$nn",
-            Self::Zpx => "$nn,X",
-            Self::Zpy => "$nn,Y",
-            Self::Abs => "$nnnn",
-            Self::Abx => "$nnnn,X",
-            Self::Aby => "$nnnn,Y",
-            Self::Ind => "($nnnn)",
-            Self::Izx => "($nn,X)",
-            Self::Izy => "($nn),Y",
-            Self::Rel => tr!("label"),
-        }
-    }
-
     /// Name of the addressing mode, in the current language.
     pub fn name(self) -> &'static str {
         match self {

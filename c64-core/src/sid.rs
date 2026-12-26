@@ -902,7 +902,6 @@ impl Sid {
         self.filter.damping = 1.0 / q;
     }
 
-    /// One clock cycle.
     /// Waveform output of voice 3 as OSC3 shows it.
     fn osc3(&self) -> u16 {
         match self.model {
@@ -917,6 +916,7 @@ impl Sid {
         }
     }
 
+    /// One clock cycle.
     pub fn clock(&mut self) {
         let (start, step) = match self.model {
             SidModel::Mos6581 => FILL_6581,
@@ -1096,7 +1096,8 @@ impl Sid {
         if self.mode_vol & 0x40 != 0 {
             fout -= high;
         }
-        if self.model == SidModel::Mos6581 {
+        // No output of the filter chosen: nothing to saturate.
+        if self.model == SidModel::Mos6581 && fout != 0.0 {
             fout = FILTER_GAIN_6581 * SATURATION_6581 * (fout / SATURATION_6581).tanh();
         }
         let out = direct + fout;
