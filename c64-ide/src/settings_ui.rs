@@ -217,6 +217,8 @@ pub struct SettingsWindow {
     /// Tab width of the editor (section `[editor]`).
     tab_width: usize,
     saved_tab_width: usize,
+    completion: bool,
+    saved_completion: bool,
     /// Fonts of the editor and of the documentation (shown live).
     fonts: Fonts,
     saved_fonts: Fonts,
@@ -281,6 +283,8 @@ impl Default for SettingsWindow {
             saved_toolbar_hidden: Vec::new(),
             tab_width: crate::indent::DEFAULT_TAB_WIDTH,
             saved_tab_width: crate::indent::DEFAULT_TAB_WIDTH,
+            completion: true,
+            saved_completion: true,
             fonts: Default::default(),
             saved_fonts: Default::default(),
             font_filter: String::new(),
@@ -355,6 +359,8 @@ impl SettingsWindow {
         self.saved_toolbar_hidden = self.toolbar_hidden.clone();
         self.tab_width = config::read_tab_width(path);
         self.saved_tab_width = self.tab_width;
+        self.completion = config::read_completion(path);
+        self.saved_completion = self.completion;
         self.fonts = config::read_fonts(path);
         self.saved_fonts = self.fonts.clone();
         self.video = config::read_video(path);
@@ -409,6 +415,7 @@ impl SettingsWindow {
             || self.language != self.saved_language
             || self.toolbar_hidden != self.saved_toolbar_hidden
             || self.tab_width != self.saved_tab_width
+            || self.completion != self.saved_completion
             || self.fonts != self.saved_fonts
             || self.video != self.saved_video
             || self.sid_model != self.saved_sid_model
@@ -441,6 +448,7 @@ impl SettingsWindow {
             Page::Language => self.language != self.saved_language,
             Page::Editor => {
                 self.tab_width != self.saved_tab_width
+                    || self.completion != self.saved_completion
                     || self.fonts.editor != self.saved_fonts.editor
             }
             Page::Docs => self.fonts.docs != self.saved_fonts.docs,
@@ -518,6 +526,7 @@ impl SettingsWindow {
         if actions.cancel {
             self.values = self.saved.clone();
             self.tab_width = self.saved_tab_width;
+            self.completion = self.saved_completion;
             self.fonts = self.saved_fonts.clone();
             self.video = self.saved_video;
             self.sid_model = self.saved_sid_model;
@@ -621,6 +630,7 @@ impl SettingsWindow {
         config::write_fields(path, &self.values)
             .and_then(|()| config::write_language(path, self.language))
             .and_then(|()| config::write_tab_width(path, self.tab_width))
+            .and_then(|()| config::write_completion(path, self.completion))
             .and_then(|()| config::write_fonts(path, &self.fonts))
             .and_then(|()| config::write_video(path, self.video))
             .and_then(|()| config::write_sid_model(path, self.sid_model))
@@ -635,6 +645,7 @@ impl SettingsWindow {
         self.editor_theme.mark_saved();
         self.saved = self.values.clone();
         self.saved_tab_width = self.tab_width;
+        self.saved_completion = self.completion;
         self.saved_fonts = self.fonts.clone();
         self.saved_video = self.video;
         self.saved_sid_model = self.sid_model;
@@ -887,6 +898,14 @@ impl SettingsWindow {
                             ui.end_row();
                         });
                     hint(ui, tr!("The Tab key inserts spaces."));
+                });
+                section(ui, tr!("Completion"), None);
+                indented(ui, |ui| {
+                    ui.checkbox(&mut self.completion, tr!("Suggest words while typing"));
+                    hint(
+                        ui,
+                        tr!("Ctrl+Shift+Space shows the suggestions at any time."),
+                    );
                 });
             }
             Page::Interface => self.interface_page(ui),

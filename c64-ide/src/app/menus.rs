@@ -260,6 +260,13 @@ impl IdeApp {
                 }
             }
             m.separator();
+            let item = Item::new(tr!("Suggest words"))
+                .keys(SC_COMPLETE)
+                .enabled(has_text);
+            if m.item(item) {
+                self.completion.ask();
+                self.focus_editor = true;
+            }
             let item = Item::new(tr!("Go to definition"))
                 .keys(SC_GO_TO_DEFINITION)
                 .enabled(has_text)

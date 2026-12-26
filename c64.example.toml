@@ -54,6 +54,7 @@ vice_carts = "/path/to/test-resources/vice-carts"
 # (8 to 40, 14 by default).
 # [editor]
 # tab_width = 4
+# completion = false # no suggestions while typing (Ctrl+Shift+Space still shows them)
 # font = "DejaVu Sans Mono"
 # font_size = 14
 

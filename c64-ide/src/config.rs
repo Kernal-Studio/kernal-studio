@@ -85,6 +85,8 @@ pub struct IdeState {
 pub struct EditorSettings {
     /// Width of a tab in spaces (4 by default).
     pub tab_width: Option<usize>,
+    /// Suggestions while typing; absent: true.
+    pub completion: Option<bool>,
     /// Font family; absent: the built-in one.
     pub font: Option<String>,
     /// Size of the text ([`crate::fonts::DEFAULT_EDITOR_SIZE`] by default).
@@ -870,6 +872,24 @@ pub fn write_tab_width(path: &Path, width: usize) -> Result<(), String> {
     let width = crate::indent::clamp_width(width);
     let value = (width != crate::indent::DEFAULT_TAB_WIDTH).then(|| toml_edit::value(width as i64));
     write_key(path, "editor", "tab_width", value)
+}
+
+/// Whether the editor suggests words while typing (true if not said).
+pub fn read_completion(path: &Path) -> bool {
+    Config::load(path)
+        .ok()
+        .and_then(|c| c.editor.completion)
+        .unwrap_or(true)
+}
+
+/// Writes `completion` in the `[editor]` section; true removes the key.
+pub fn write_completion(path: &Path, on: bool) -> Result<(), String> {
+    write_key(
+        path,
+        "editor",
+        "completion",
+        (!on).then(|| toml_edit::value(false)),
+    )
 }
 
 /// Fonts of the editor and of the documentation (defaults if missing or
@@ -2188,6 +2208,15 @@ mod tests {
         assert_eq!(read_tab_width(&path), 2);
         write_tab_width(&path, 4).unwrap();
         assert!(!std::fs::read_to_string(&path).unwrap().contains("editor"));
+        assert!(read_completion(&path));
+        write_completion(&path, false).unwrap();
+        assert!(!read_completion(&path));
+        write_completion(&path, true).unwrap();
+        assert!(
+            !std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("completion")
+        );
         std::fs::write(&path, "[editor]\ntab_width = 0\n").unwrap();
         assert_eq!(read_tab_width(&path), 1, "clamped");
     }

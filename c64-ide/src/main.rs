@@ -24,6 +24,7 @@ mod calc;
 mod centering;
 mod commands;
 mod compile;
+mod completion;
 mod config;
 mod crash;
 #[cfg(test)]
