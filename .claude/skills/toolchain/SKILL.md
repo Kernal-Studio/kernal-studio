@@ -5,6 +5,8 @@ description: How programs get built in Kernal Studio - crate c64-toolchain (Asse
 
 # Toolchain: building programs
 
+`app.rs` below stands for `IdeApp`: `c64-ide/src/app.rs` and its modules `c64-ide/src/app/*.rs` (which function is where: skill `ide-ui`).
+
 Crate `c64-toolchain` (no GUI) turns a main file into a PRG plus symbols and a line/address map.
 Three builders share one result type: KernalKompiler (built in, `.asm`), KickAss (Java subprocess,
 `.asm`), BASIC tokenizer (`.bas`, three dialects). The debugger, breakpoints and error panel never know which one ran.

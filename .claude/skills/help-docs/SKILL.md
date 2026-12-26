@@ -5,6 +5,8 @@ description: Map of the documentation system as code (crate c64-docs; in c64-ide
 
 # Built-in documentation: code and repositories
 
+`app.rs` below stands for `IdeApp`: `c64-ide/src/app.rs` and its modules `c64-ide/src/app/*.rs` (which function is where: skill `ide-ui`).
+
 Everything the IDE shows as documentation is a `.ksdoc` pack read at startup: the IDE has no documentation of its own (decision 0048). The 6510/65C02/DTV instruction sets and the KickAss directive summaries used by the hover help are public packs too. To convert an external document (PDF, HTML, scan) into sources, use `.claude/skills/convert-documentation` (its `references/format.md` is the authoritative description of the Markdown/TOML sources). Do not repeat that work here.
 
 ## Map
