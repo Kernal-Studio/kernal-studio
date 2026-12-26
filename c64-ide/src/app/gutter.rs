@@ -2,7 +2,9 @@
 //! marks of folded blocks in the text.
 
 use super::*;
+use crate::build_marks::Mark;
 use crate::folding::{Folding, LABEL_PADDING, Region};
+use c64_toolchain::Severity;
 use egui::text_edit::TextEditOutput;
 
 /// Width of the strip of Git changes.
@@ -22,6 +24,8 @@ pub(super) struct Gutter<'a> {
     pub(super) execution: Option<usize>,
     /// Blocks changed since the last commit.
     pub(super) hunks: &'a [Hunk],
+    /// Errors and warnings of the last build.
+    pub(super) marks: &'a [Mark],
     /// Change of each line.
     changes: Vec<Option<HunkKind>>,
     char_width: f32,
@@ -76,6 +80,7 @@ impl<'a> Gutter<'a> {
             breakpoints,
             execution,
             hunks,
+            marks: &[],
             changes,
             char_width,
             dot_width,
@@ -111,6 +116,7 @@ impl<'a> Gutter<'a> {
         let hover = response.hover_pos();
         let visible = ui.clip_rect().y_range();
         let mut click = GutterClick::default();
+        let mut hovered = None;
         for (n, row) in output.galley.rows.iter().enumerate() {
             if folding.is_hidden(n) {
                 continue;
@@ -138,14 +144,16 @@ impl<'a> Gutter<'a> {
                 ui.painter()
                     .rect_filled(band, 0.0, Color32::from_rgba_unmultiplied(r, g, b, 40));
             }
-            ui.painter().text(
-                egui::pos2(rect.right() - self.fold_width, row.y),
-                Align2::RIGHT_TOP,
-                (n + 1).to_string(),
-                self.font.clone(),
-                self.theme.editor(EditorColor::LineNumbers),
-            );
             let region = folding.region(n);
+            // The marks of folded lines show on their header.
+            let last = region
+                .filter(|_| folding.is_folded(n))
+                .map_or(n, |r| r.last);
+            if self.line_number(ui, rect, &row, last)
+                && hover.is_some_and(|p| row.contains(p.y) && self.on_number(rect, p))
+            {
+                hovered = Some(n..=last);
+            }
             if let Some(region) = region
                 && self.fold_marks(
                     ui,
@@ -165,7 +173,53 @@ impl<'a> Gutter<'a> {
                 self.clicked(rect, &row, p, region, &mut click);
             }
         }
+        if let Some(lines) = hovered {
+            response.on_hover_ui_at_pointer(|ui| {
+                let marks = self.marks.iter().filter(|m| lines.contains(&m.line));
+                crate::build_marks::messages(ui, marks);
+            });
+        }
         click
+    }
+
+    /// Number of a line, in a box of their colour if there are errors or warnings from this
+    /// line to `last`. Returns whether there are.
+    fn line_number(&self, ui: &Ui, rect: Rect, row: &GutterRow, last: usize) -> bool {
+        let mark = self
+            .marks
+            .iter()
+            .filter(|m| (row.n..=last).contains(&m.line))
+            .max_by_key(|m| m.severity == Severity::Error);
+        let at = egui::pos2(rect.right() - self.fold_width, row.y);
+        let number = ui.painter().layout_no_wrap(
+            (row.n + 1).to_string(),
+            self.font.clone(),
+            self.theme.editor(EditorColor::LineNumbers),
+        );
+        let size = number.size();
+        let left = at - Vec2::new(size.x, 0.0);
+        if let Some(mark) = mark {
+            let color = mark.color();
+            let area = Rect::from_min_size(left, Vec2::new(size.x, row.h));
+            ui.painter().rect(
+                area.expand2(Vec2::new(3.0, 0.0)),
+                3.0,
+                color.gamma_multiply(0.25),
+                Stroke::new(1.0, color),
+                egui::StrokeKind::Inside,
+            );
+            ui.painter()
+                .galley_with_override_text_color(left, number, color);
+        } else {
+            ui.painter().galley(left, number, Color32::PLACEHOLDER);
+        }
+        mark.is_some()
+    }
+
+    /// Is `p` on the line numbers?
+    fn on_number(&self, rect: Rect, p: egui::Pos2) -> bool {
+        let left = rect.left() + GIT_WIDTH + self.dot_width;
+        (left..rect.right() - self.fold_width).contains(&p.x)
     }
 
     /// A click on a fold arrow folds, in the Git strip on a changed block shows the branch

@@ -2,6 +2,7 @@
 
 use super::gutter::Gutter;
 use super::*;
+use crate::build_marks::Mark;
 use std::ops::Range;
 
 /// Delay before the help popup shows (seconds).
@@ -11,7 +12,9 @@ pub(super) const HOVER_DELAY: f64 = 0.45;
 pub(super) struct HoverHelp {
     pub(super) area: AreaId,
     pub(super) path: PathBuf,
-    pub(super) found: crate::help_topic::Found,
+    /// Errors and warnings there.
+    pub(super) marks: Vec<Mark>,
+    pub(super) found: Option<crate::help_topic::Found>,
     /// Rectangle of the word on screen.
     pub(super) rect: egui::Rect,
     /// Start of the hover.
@@ -126,6 +129,7 @@ impl IdeApp {
         };
         // Blocks changed since the last commit of the branch.
         let hunks = self.docs[i].hunks();
+        let marks = self.docs[i].marks();
         let (goto, centered) = if focused {
             self.take_jump(i)
         } else {
@@ -170,7 +174,8 @@ impl IdeApp {
         scroll_to_cursor |= indent_keys(ui, editor_id, &mut doc.text);
 
         let line_count = doc.text.split('\n').count().max(1);
-        let gutter = Gutter::new(ui, &theme, &font, bp_lines, exec_line, &hunks, line_count);
+        let mut gutter = Gutter::new(ui, &theme, &font, bp_lines, exec_line, &hunks, line_count);
+        gutter.marks = &marks;
         // Editor background, up to the edges of the area.
         let clip = ui.clip_rect();
         let background = egui::Rect::from_min_max(
@@ -224,6 +229,7 @@ impl IdeApp {
 
                 let folding = folding.borrow();
                 paint_results(ui.painter(), &output, &found, current.as_ref(), &folding);
+                paint_marks(ui.painter(), &output, &marks, &folding);
                 let click = gutter.show(ui, gutter_rect, editor_id, &output, &folding);
                 (output, click)
             })
@@ -404,36 +410,54 @@ impl IdeApp {
         let pointer = ui.input(|inp| inp.pointer.hover_pos());
         let doc = &mut self.docs[i];
         let mut hovered = None;
-        if doc.language == Language::KickAss
-            && output.response.response.hovered()
+        if output.response.response.hovered()
             && let Some(p) = pointer
         {
             let cursor = output.galley.cursor_from_pos(p - output.galley_pos);
-            let byte = char_to_byte(&doc.text, cursor.index.0);
-            let tokens = doc.tokens();
-            let data = self.help.hover_data();
-            if let Some(found) = crate::help_topic::topic_at(&tokens, &doc.text, byte, data) {
-                let rect = word_rect(output, &doc.text, &found.range);
-                if rect.contains(p) {
-                    hovered = Some((found, rect));
-                }
+            let is_on = |range: &Range<usize>| char_rect(output, range).contains(p);
+            let line = doc.line_col(cursor.index.0).0;
+            let start = doc.char_index(line, 1);
+            let marks: Vec<Mark> = doc
+                .marks()
+                .iter()
+                .filter(|m| m.line + 1 == line && is_on(&underlined(start, m)))
+                .cloned()
+                .collect();
+            let mut found = None;
+            if doc.language == Language::KickAss {
+                let byte = char_to_byte(&doc.text, cursor.index.0);
+                let tokens = doc.tokens();
+                let data = self.help.hover_data();
+                found = crate::help_topic::topic_at(&tokens, &doc.text, byte, data)
+                    .map(|found| (word_rect(output, &doc.text, &found.range), found))
+                    .filter(|(rect, _)| rect.contains(p));
             }
+            let rect = match (&found, marks.first()) {
+                (Some((rect, _)), _) => Some(*rect),
+                (None, Some(m)) => Some(char_rect(output, &underlined(start, m))),
+                (None, None) => None,
+            };
+            hovered = rect.map(|rect| (marks, found.map(|(_, f)| f), rect));
         }
         let over_popup = |h: &HoverHelp| {
             pointer.is_some_and(|p| h.popup.is_some_and(|r| r.expand(8.0).contains(p)))
         };
         match (&mut self.hover, hovered) {
-            (Some(h), Some((found, rect)))
-                if h.area == area && h.path == doc.path && h.found.range == found.range =>
+            (Some(h), Some((marks, found, rect)))
+                if h.area == area
+                    && h.path == doc.path
+                    && h.marks == marks
+                    && h.found.as_ref().map(|f| &f.range) == found.as_ref().map(|f| &f.range) =>
             {
                 h.found = found;
                 h.rect = rect;
             }
             (Some(h), None) if over_popup(h) => {}
-            (_, Some((found, rect))) => {
+            (_, Some((marks, found, rect))) => {
                 self.hover = Some(HoverHelp {
                     area,
                     path: doc.path.clone(),
+                    marks,
                     found,
                     rect,
                     since: now,
@@ -463,14 +487,21 @@ impl IdeApp {
             return;
         }
         let docs = &mut self.help;
-        let found = &h.found;
+        let (marks, found) = (&h.marks, &h.found);
         let response = egui::Area::new(egui::Id::unique("hover-help"))
             .order(egui::Order::Tooltip)
             .fixed_pos(h.rect.left_bottom() + Vec2::new(0.0, 2.0))
             .constrain(true)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style())
-                    .show(ui, |ui| crate::help_topic::popup(ui, found, docs))
+                    .show(ui, |ui| {
+                        crate::build_marks::messages(ui, marks);
+                        if !marks.is_empty() && found.is_some() {
+                            ui.separator();
+                        }
+                        let found = found.as_ref()?;
+                        crate::help_topic::popup(ui, found, docs)
+                    })
                     .inner
             });
         h.popup = Some(response.response.rect);
@@ -654,9 +685,14 @@ pub(super) fn word_rect(
 ) -> egui::Rect {
     let start = text[..range.start].chars().count();
     let end = start + text[range.clone()].chars().count();
+    char_rect(output, &(start..end))
+}
+
+/// Same, for a range of characters.
+fn char_rect(output: &egui::text_edit::TextEditOutput, range: &Range<usize>) -> egui::Rect {
     let pos = |i| output.galley.pos_from_cursor(egui::text::CCursor::new(i));
-    pos(start)
-        .union(pos(end))
+    pos(range.start)
+        .union(pos(range.end))
         .translate(output.galley_pos.to_vec2())
 }
 
@@ -783,6 +819,48 @@ pub(super) fn paint_results(
             }
         }
         start = end;
+    }
+}
+
+/// Characters of the text underlined by a mark, whose line starts at `start`.
+fn underlined(start: usize, mark: &Mark) -> Range<usize> {
+    start + mark.columns.start..start + mark.columns.end
+}
+
+/// Underlines the errors and warnings of the last build with a wave.
+fn paint_marks(
+    painter: &egui::Painter,
+    output: &egui::text_edit::TextEditOutput,
+    marks: &[Mark],
+    folding: &crate::folding::Folding,
+) {
+    const STEP: f32 = 2.5;
+    if marks.is_empty() {
+        return;
+    }
+    let clip = painter.clip_rect();
+    let mut start = 0;
+    for (n, row) in output.galley.rows.iter().enumerate() {
+        let y = output.galley_pos.y + row.pos.y;
+        let bottom = y + row.rect().height();
+        if !folding.is_hidden(n) && y <= clip.bottom() && bottom >= clip.top() {
+            // The errors last, over the warnings.
+            let mut here: Vec<_> = marks.iter().filter(|m| m.line == n).collect();
+            here.sort_by_key(|m| m.severity == c64_toolchain::Severity::Error);
+            for mark in here {
+                let rect = char_rect(output, &underlined(start, mark));
+                // An error on an empty line shows too.
+                let right = rect.right().max(rect.left() + 3.0 * STEP);
+                let count = ((right.min(clip.right()) - rect.left()) / STEP).ceil();
+                let wave = (0..=count.max(0.0) as usize).map(|i| {
+                    let x = (rect.left() + i as f32 * STEP).min(right);
+                    egui::pos2(x, bottom - if i % 2 == 0 { 0.5 } else { 2.5 })
+                });
+                let stroke = Stroke::new(1.2, mark.color());
+                painter.add(egui::Shape::line(wave.collect(), stroke));
+            }
+        }
+        start += row.char_count_including_newline().0;
     }
 }
 

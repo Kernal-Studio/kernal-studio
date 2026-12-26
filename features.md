@@ -75,6 +75,8 @@ debug it, all in one application.
 - **Disk, tape and cartridge** made by the build, to distribute the program: D64 and TAP for all the
   machines, CRT that starts by itself on the C64 (Project settings).
 - **Compiler output** panel: click an error or a warning to go to its line.
+- **Errors and warnings in the editor**: the faulty word is underlined and its line number framed;
+  the message shows under the mouse.
 
 ### Assembly
 

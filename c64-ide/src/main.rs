@@ -19,6 +19,7 @@ mod assets;
 mod audio;
 mod bitmap_ui;
 mod breakpoints;
+mod build_marks;
 mod calc;
 mod centering;
 mod commands;
