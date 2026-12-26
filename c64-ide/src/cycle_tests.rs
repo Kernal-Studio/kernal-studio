@@ -606,6 +606,15 @@ fn sprite_and_font_from_editors_on_screen() {
 /// The export of a bitmap, built and shown by the machine, is the picture drawn.
 #[test]
 fn bitmap_from_the_editor_on_screen() {
+    show_bitmap(false);
+}
+
+#[test]
+fn multicolor_bitmap_from_the_editor_on_screen() {
+    show_bitmap(true);
+}
+
+fn show_bitmap(multicolor: bool) {
     use crate::assets::bitmap::{self, Clash};
     const FRAME_WIDTH: usize = c64_core::Timing::PAL.frame_width;
     let Some(cfg) = config() else {
@@ -624,6 +633,8 @@ fn bitmap_from_the_editor_on_screen() {
     let mut editor = crate::asset_ui::AssetEditor::open(&path, None, Default::default()).unwrap();
     let picture = editor.bitmap_mut();
     picture.border = 6;
+    picture.set_multicolor(multicolor);
+    picture.background = 11;
     for i in 0..320i32 {
         picture.paint([(i, i * 199 / 319, (i / 20) as u8)], Clash::Replace);
         picture.paint([(319 - i, i * 199 / 319, 7)], Clash::Replace);
@@ -633,12 +644,22 @@ fn bitmap_from_the_editor_on_screen() {
     editor.save().unwrap();
 
     let main = project.main_path().unwrap();
-    std::fs::write(
-        &main,
-        "* = $0801\n\
+    // The colour RAM and the background, then the mode.
+    let (more, mode) = if multicolor {
+        let copy: String = ["", "+$100", "+$200", "+$2e8"]
+            .iter()
+            .map(|at| format!("lda title_color_ram{at},x\nsta $d800{at},x\n"))
+            .collect();
+        let more = format!("lda #title_background\nsta $d021\nldx #0\nmore: {copy}inx\nbne more\n");
+        (more, "$18")
+    } else {
+        (String::new(), "$08")
+    };
+    let source = "* = $0801\n\
          .byte $0b,$08,$0a,$00,$9e,$32,$30,$36,$34,$00,$00,$00 // SYS 2064\n\
          * = $0810\n\
          start:  sei\n\
+         MORE\
          \x20       lda #title_border\n\
          \x20       sta $d020\n\
          \x20       ldx #0\n\
@@ -654,15 +675,15 @@ fn bitmap_from_the_editor_on_screen() {
          \x20       bne copy\n\
          \x20       lda #$3b\n\
          \x20       sta $d011\n\
-         \x20       lda #$08\n\
+         \x20       lda #MODE\n\
          \x20       sta $d016\n\
          \x20       lda #$18\n\
          \x20       sta $d018\n\
          wait:   jmp wait\n\
          * = $2000\n\
-         #import \"title.bitmap.asm\"\n",
-    )
-    .unwrap();
+         #import \"title.bitmap.asm\"\n";
+    let source = source.replace("MORE", &more).replace("MODE", mode);
+    std::fs::write(&main, source).unwrap();
     let build = c64_toolchain::builtin::assemble(&main, &project.root.join("build")).unwrap();
     assert!(build.success, "{}", build.log);
 
@@ -676,8 +697,10 @@ fn bitmap_from_the_editor_on_screen() {
     let frame = c64.mem.vic.frame();
     let same = |left: usize, top: usize| {
         (0..bitmap::HEIGHT).all(|y| {
-            (0..bitmap::WIDTH)
-                .all(|x| frame[(top + y) * FRAME_WIDTH + left + x] == picture.get(x, y))
+            (0..bitmap::WIDTH).all(|x| {
+                frame[(top + y) * FRAME_WIDTH + left + x]
+                    == picture.get(x / picture.pixel_width(), y)
+            })
         })
     };
     let rows = frame.len() / FRAME_WIDTH - bitmap::HEIGHT;
