@@ -21,7 +21,7 @@
 
 View ▸ Full screen (Ctrl+Shift+Enter) shows the whole IDE; the title bar stays, being the line
 of the menus. The shortcut also works when the C64 has the keyboard, so that there is always a
-way out. Ctrl+F11 was not possible: XFCE takes Ctrl+F1 to F12 to change workspace.
+way out. The full screen of the emulated screen alone is in decision 0051. Ctrl+F11 was not possible: XFCE takes Ctrl+F1 to F12 to change workspace.
 
 ### Windows opened in the center (`centering.rs`)
 

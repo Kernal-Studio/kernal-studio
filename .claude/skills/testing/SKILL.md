@@ -122,6 +122,8 @@ $S stop                           # kills IDE + Xvfb, fails if ~/.config/kernal-
   here, so menu texts on screenshots are French.
 - No window manager under Xvfb: if typed text does not arrive, give the window the keyboard first:
   `DISPLAY=:99 xdotool windowfocus $(DISPLAY=:99 xdotool search --name "Kernal Studio" | tail -1)`.
+- Full screen needs a window manager to resize the window: `dbus-run-session -- xfwm4 --compositor=off` with
+  `DISPLAY=:99` and a scratch `HOME` (it then keeps F5 and F11 for itself: use the toolbar).
 - Native file dialogs do not open under Xvfb (portal): pass the project on the command line,
   and test file-picking code through its non-GUI part.
 - Wait after an action before the screenshot (`sleep 1`; a build or boot needs 2–3 s).

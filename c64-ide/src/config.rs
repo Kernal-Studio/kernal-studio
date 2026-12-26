@@ -234,6 +234,8 @@ pub struct Config {
     #[serde(default)]
     pub emulator: EmulatorSection,
     #[serde(default)]
+    pub crt: CrtSection,
+    #[serde(default)]
     pub keyboard: KeyboardSection,
     #[serde(default)]
     pub docs: DocsSettings,
@@ -310,6 +312,17 @@ pub struct EmulatorSection {
     pub muted: Option<bool>,
     /// Master volume in percent (absent: 100).
     pub volume: Option<i64>,
+}
+
+/// Section `[crt]`: CRT effect of the emulated screens, in percent (absent:
+/// the values of `Crt::default`).
+#[derive(Debug, Default, Clone, Deserialize)]
+pub struct CrtSection {
+    pub enabled: Option<bool>,
+    pub scanlines: Option<i64>,
+    pub beam_width: Option<i64>,
+    pub curvature: Option<i64>,
+    pub color_bleed: Option<i64>,
 }
 
 impl Config {
@@ -961,6 +974,40 @@ pub fn read_vic_model(path: &Path) -> c64_core::VicModel {
 pub fn write_vic_model(path: &Path, model: c64_core::VicModel) -> Result<(), String> {
     let value = (model != c64_core::VicModel::default()).then(|| toml_edit::value(model.key()));
     write_key(path, "emulator", "vic_model", value)
+}
+
+/// CRT effect of the emulated screens (section `[crt]`, decision 0051).
+pub fn read_crt(path: &Path) -> crate::crt::Crt {
+    let section = Config::load(path).map(|c| c.crt).unwrap_or_default();
+    let default = crate::crt::Crt::default();
+    let percent = |value: Option<i64>, default| value.map_or(default, |v| v.clamp(0, 100) as u8);
+    crate::crt::Crt {
+        enabled: section.enabled.unwrap_or(default.enabled),
+        scanlines: percent(section.scanlines, default.scanlines),
+        beam_width: percent(section.beam_width, default.beam_width),
+        curvature: percent(section.curvature, default.curvature),
+        color_bleed: percent(section.color_bleed, default.color_bleed),
+    }
+}
+
+/// Writes the CRT effect; default values remove their keys.
+pub fn write_crt(path: &Path, crt: &crate::crt::Crt) -> Result<(), String> {
+    if read_crt(path) == *crt {
+        return Ok(());
+    }
+    let default = crate::crt::Crt::default();
+    let enabled = (crt.enabled != default.enabled).then(|| toml_edit::value(crt.enabled));
+    write_key(path, "crt", "enabled", enabled)?;
+    for (key, value, default) in [
+        ("scanlines", crt.scanlines, default.scanlines),
+        ("beam_width", crt.beam_width, default.beam_width),
+        ("curvature", crt.curvature, default.curvature),
+        ("color_bleed", crt.color_bleed, default.color_bleed),
+    ] {
+        let value = (value != default).then(|| toml_edit::value(i64::from(value)));
+        write_key(path, "crt", key, value)?;
+    }
+    Ok(())
 }
 
 /// Is the emulator's sound muted (`[emulator] muted`)?
@@ -2086,6 +2133,31 @@ mod tests {
         std::fs::write(&path, "[emulator]\nsid_model = \"6582\"\nvolume = -4\n").unwrap();
         assert_eq!(read_sid_model(&path), SidModel::Mos6581, "unknown: 6581");
         assert_eq!(read_volume(&path), 0);
+    }
+
+    #[test]
+    fn crt_section() {
+        use crate::crt::Crt;
+        let tmp = TempDir::new();
+        let path = tmp.0.join("c64.toml");
+        assert_eq!(read_crt(&path), Crt::default());
+        write_crt(&path, &Crt::default()).unwrap();
+        assert!(!path.exists(), "the default values write nothing");
+        let crt = Crt {
+            enabled: true,
+            curvature: 0,
+            ..Crt::default()
+        };
+        write_crt(&path, &crt).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text, "[crt]\nenabled = true\ncurvature = 0\n");
+        assert_eq!(read_crt(&path), crt);
+        write_crt(&path, &Crt::default()).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("crt"), "{text}");
+        std::fs::write(&path, "[crt]\nscanlines = 400\nbeam_width = -1\n").unwrap();
+        let read = read_crt(&path);
+        assert_eq!((read.scanlines, read.beam_width), (100, 0));
     }
 
     #[test]

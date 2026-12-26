@@ -254,7 +254,6 @@
 "{addr} is not RAM in the CPU view. Use the RAM view to edit it." = "{addr} n'est pas de la RAM dans la vue CPU. Utiliser la vue RAM pour la modifier."
 "{addr}: enter the new value in hexadecimal." = "{addr} : saisir la nouvelle valeur en hexadécimal."
 "Zero page" = "Page zéro"
-"Screen" = "Écran"
 "Negative" = "Négatif"
 "Overflow" = "Débordement (oVerflow)"
 "Unused (always 1)" = "Inutilisé (toujours à 1)"
@@ -532,3 +531,8 @@
 "{mode}, 256 characters" = "{mode}, 256 caractères"
 "{mode}, 128 characters and their reverse" = "{mode}, 128 caractères et leur inverse"
 "Hue {hue}, luminance {lum}" = "Teinte {hue}, luminance {lum}"
+
+# emu_ui/full_screen.rs (decision 0051)
+"Leave full screen ({keys})" = "Quitter le plein écran ({keys})"
+"Show the 80 columns" = "Afficher les 80 colonnes"
+"Show the 40 columns" = "Afficher les 40 colonnes"

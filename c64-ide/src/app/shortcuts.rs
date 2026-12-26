@@ -50,6 +50,9 @@ pub(super) const SC_REWIND: KeyboardShortcut =
 /// Not Ctrl+F11: XFCE takes Ctrl+F1 to F12 to change workspace.
 pub(super) const SC_FULLSCREEN: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::Enter);
+/// The emulated screen alone (decision 0051); M as in monitor.
+pub(super) const SC_EMU_FULL_SCREEN: KeyboardShortcut =
+    KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::M);
 pub(super) const SC_SETTINGS: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
 pub(super) const SC_HELP: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::F1);
@@ -80,7 +83,15 @@ impl IdeApp {
     pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         // Even when the C64 has the keyboard: the way out must always work.
         if ctx.input_mut(|i| i.consume_shortcut(&SC_FULLSCREEN)) {
-            crate::title_bar::toggle_fullscreen(ctx);
+            // The emulated screen alone: back to the IDE as it was before.
+            if self.emu.is_full_screen() {
+                self.emu.leave_full_screen(ctx);
+            } else {
+                crate::title_bar::toggle_fullscreen(ctx);
+            }
+        }
+        if ctx.input_mut(|i| i.consume_shortcut(&SC_EMU_FULL_SCREEN)) {
+            self.emu.toggle_full_screen(ctx);
         }
         // Quick snapshot, even when the C64 has the keyboard (Shift+F12 before F12).
         ctx.input_mut(|i| {

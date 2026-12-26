@@ -333,6 +333,9 @@
 "Minimize" = "Réduire"
 "Maximize" = "Agrandir"
 "Full screen" = "Plein écran"
+"Emulated screen in full screen" = "Écran émulé en plein écran"
+"No program is running." = "Aucun programme en cours d'exécution."
+"Only the picture of the machine, which has the keyboard. The same keys go back to the IDE." = "Seulement l'image de la machine, qui reçoit le clavier. Le même raccourci revient à l'IDE."
 "Exit full screen" = "Quitter le plein écran"
 
 # find.rs
