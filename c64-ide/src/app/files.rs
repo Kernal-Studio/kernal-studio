@@ -14,6 +14,7 @@ impl IdeApp {
     /// without changes are reloaded, those that disappeared are closed, and
     /// the gutter restarts from the new branch version.
     pub(super) fn after_head_change(&mut self) {
+        self.bps.files_changed();
         let mut i = 0;
         while i < self.docs.len() {
             let doc = &mut self.docs[i];
@@ -157,6 +158,7 @@ impl IdeApp {
 
     /// Reads a file for a tab, with its folded blocks.
     pub(super) fn load_document(&self, path: &Path) -> Result<Document, String> {
+        self.bps.files_changed();
         if asset_ui::is_asset(path) {
             return AssetEditor::open(path, self.chargen.as_deref(), self.project_video())
                 .map(Document::from_asset);

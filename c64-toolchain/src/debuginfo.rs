@@ -13,6 +13,8 @@
 //! </Breakpoints>
 //! ```
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::system::canonicalize;
@@ -57,15 +59,21 @@ impl DebugInfo {
     /// assembled several times: loop, macro). For BASIC, where the tokenized
     /// line starts.
     pub fn addresses_for(&self, file: &Path, line: usize) -> Vec<u16> {
+        self.addresses_in(line, |source| same_file(source, file))
+    }
+
+    /// Like [`Self::addresses_for`], in the source that `is_file` recognizes.
+    pub fn addresses_in(&self, line: usize, is_file: impl Fn(&Path) -> bool) -> Vec<u16> {
+        let is_file = |index: usize| self.sources.get(index).is_some_and(|f| is_file(f));
         if let Some(basic) = self.basic_lines.iter().find(|b| b.line == line)
-            && self.is_file(0, file)
+            && is_file(0)
         {
             return vec![basic.address];
         }
         let mut out: Vec<u16> = self
             .ranges
             .iter()
-            .filter(|r| r.line == line && self.is_file(r.file, file))
+            .filter(|r| r.line == line && is_file(r.file))
             .map(|r| r.start)
             .collect();
         out.sort_unstable();
@@ -88,10 +96,6 @@ impl DebugInfo {
         let basic = self.basic_lines.iter().find(|b| b.number == number)?;
         Some((self.sources.first()?.as_path(), basic.line))
     }
-
-    fn is_file(&self, index: usize, file: &Path) -> bool {
-        self.sources.get(index).is_some_and(|f| same_file(f, file))
-    }
 }
 
 /// Whether two paths designate the same file (links and `..` resolved).
@@ -102,6 +106,33 @@ pub fn same_file(a: &Path, b: &Path) -> bool {
     match (canonicalize(a), canonicalize(b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
+    }
+}
+
+/// [`same_file`] for what is drawn at every frame: the file system is asked
+/// once for each path, until [`RealPaths::forget`].
+#[derive(Default)]
+pub struct RealPaths(RefCell<HashMap<PathBuf, PathBuf>>);
+
+impl RealPaths {
+    pub fn same_file(&self, a: &Path, b: &Path) -> bool {
+        if a == b {
+            return true;
+        }
+        let mut known = self.0.borrow_mut();
+        for path in [a, b] {
+            if !known.contains_key(path) {
+                // A file that does not exist is only the same as itself.
+                let real = canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+                known.insert(path.to_path_buf(), real);
+            }
+        }
+        known[a] == known[b]
+    }
+
+    /// Files were created, moved or deleted: the paths are resolved again.
+    pub fn forget(&self) {
+        self.0.borrow_mut().clear();
     }
 }
 
