@@ -1754,6 +1754,8 @@ impl EmuView {
         // The beam is placed on the exact pixels: no effect on the full raster.
         let crt = crate::crt::Crt {
             enabled: self.crt.enabled && !beam,
+            // The 80 columns go to the monitor as RGBI, not as a composite signal.
+            color_bleed: if main { self.crt.color_bleed } else { 0 },
             ..self.crt
         };
         let picture = if main {

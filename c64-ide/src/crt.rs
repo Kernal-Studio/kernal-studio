@@ -16,6 +16,9 @@ const MAX_CURVE: f32 = 0.12;
 /// raster lines.
 const BEAM: std::ops::RangeInclusive<f32> = 0.16..=0.40;
 
+/// How far the colors bleed at 100 %, in pixels of the machine.
+const MAX_BLEED: f32 = 5.0;
+
 /// The pipeline of the effect was created: always, unless the interface is not drawn with wgpu.
 static READY: AtomicBool = AtomicBool::new(false);
 
@@ -28,6 +31,8 @@ pub struct Crt {
     /// Thickness of the line drawn by the beam.
     pub beam_width: u8,
     pub curvature: u8,
+    /// How far the colors spread over the pixels beside them, as with a composite signal.
+    pub color_bleed: u8,
 }
 
 impl Default for Crt {
@@ -37,6 +42,7 @@ impl Default for Crt {
             scanlines: 75,
             beam_width: 30,
             curvature: 30,
+            color_bleed: 30,
         }
     }
 }
@@ -270,7 +276,7 @@ impl Tube {
             self.crt.beam(),
             self.crt.curve(),
             if gamma_target { 1.0 } else { 0.0 },
-            0.0,
+            MAX_BLEED * f32::from(self.crt.color_bleed.min(100)) / 100.0,
             0.0,
         ]
         .into_iter()
@@ -581,6 +587,7 @@ mod tests {
             scanlines: 0,
             beam_width: 50,
             curvature: 0,
+            color_bleed: 0,
         };
         let Some(pixels) = draw(sample(), [64, 64], crt, 1) else {
             return;
@@ -599,6 +606,7 @@ mod tests {
             scanlines: 100,
             beam_width: 0,
             curvature: 100,
+            color_bleed: 0,
         };
         let Some(pixels) = draw(sample(), [64, 64], crt, 1) else {
             return;
@@ -607,6 +615,31 @@ mod tests {
         // 16 rows of the display for each line: its middle, then the gap after it.
         assert!(red(24) > 200 && red(32) < 100, "{} {}", red(24), red(32));
         assert_eq!(pixels[0], [0; 4], "outside the tube");
+    }
+
+    #[test]
+    fn colors_bleed_but_the_brightness_stays_sharp() {
+        let crt = Crt {
+            enabled: true,
+            scanlines: 0,
+            beam_width: 50,
+            curvature: 0,
+            color_bleed: 100,
+        };
+        // Half a line of a color, half a line of black; 4 pixels of the display for each.
+        let edge = |color| {
+            let line = [[color; 8], [egui::Color32::BLACK; 8]].concat();
+            draw(ColorImage::new([16, 1], line), [64, 64], crt, 1)
+        };
+        let (Some(red), Some(white)) = (edge(egui::Color32::RED), edge(egui::Color32::WHITE))
+        else {
+            return;
+        };
+        let after = 32 * 64 + 32 + 6;
+        assert!(red[after][0] > 40, "{:?}", red[after]);
+        assert_eq!(red[32 * 64 + 63], [0, 0, 0, 255], "far from the edge");
+        assert_eq!(white[after], [0, 0, 0, 255], "white has no color to spread");
+        assert_eq!(white[after - 12], [255; 4]);
     }
 
     /// `cargo test -p c64-ide -- --ignored --nocapture crt_speed`: time of a frame.

@@ -164,7 +164,9 @@ impl Page {
             Page::Toolbar => tr!("icons buttons groups hide show datasette tape drive disk"),
             Page::Machine => tr!("video standard pal ntsc 50 60 hz europe america sid 6581 8580"),
             Page::Screen => {
-                tr!("crt effect scanlines beam lines curvature monitor tube television")
+                tr!(
+                    "crt effect scanlines beam lines curvature color bleed composite monitor tube television"
+                )
             }
             Page::Tools => tr!("check version java kickass vice"),
             Page::ViceTests => tr!("download test files github"),
@@ -1094,6 +1096,12 @@ impl SettingsWindow {
                                 tr!("Curvature:"),
                                 tr!("Bulge of the picture; 0 for a flat screen"),
                                 &mut self.crt.curvature,
+                            ),
+                            (
+                                tr!("Color bleed:"),
+                                tr!("Colors spilling over the pixels beside them, as with a \
+                                     composite video cable; not on the 80-column screen"),
+                                &mut self.crt.color_bleed,
                             ),
                         ] {
                             ui.label(label);

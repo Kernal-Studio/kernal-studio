@@ -13,7 +13,9 @@ struct Uniforms {
     curve: f32,
     // 1 when the target takes sRGB values, 0 when it takes linear light.
     gamma_target: f32,
-    unused: vec2<f32>,
+    // How far the colors bleed, in pixels of the machine; 0 without bleeding.
+    bleed: f32,
+    unused: f32,
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -40,11 +42,34 @@ fn transition(f: f32, scale: f32) -> f32 {
 }
 
 // Color of the line `y` at the column `x`: the card mixes the two pixels around.
-fn on_line(x: f32, y: i32) -> vec3<f32> {
+fn sharp(x: f32, y: i32) -> vec3<f32> {
     let left = floor(x - 0.5);
     let t = transition(x - 0.5 - left, u.size.x / u.source.x);
     let at = vec2<f32>(left + 0.5 + t, f32(y) + 0.5) / u.source;
     return textureSampleLevel(picture, linear, at, 0.0).rgb;
+}
+
+fn luma(c: vec3<f32>) -> f32 {
+    return dot(c, vec3<f32>(0.299, 0.587, 0.114));
+}
+
+// The same with the colors of a composite signal: it carries much less detail for the color than
+// for the brightness, which stays sharp, and the color comes a little late, to the right.
+fn on_line(x: f32, y: i32) -> vec3<f32> {
+    let color = sharp(x, y);
+    if u.bleed <= 0.0 {
+        return color;
+    }
+    // The signal carries values close to the square root of the light.
+    var smeared = vec3<f32>(0.0);
+    for (var k = 0; k < 6; k++) {
+        let from_x = x + (f32(k) - 3.0) * 0.4 * u.bleed;
+        let at = vec2<f32>(from_x, f32(y) + 0.5) / u.source;
+        let weight = min(f32(k) + 1.0, 6.0 - f32(k)) / 12.0;
+        smeared += weight * sqrt(textureSampleLevel(picture, linear, at, 0.0).rgb);
+    }
+    let signal = max(smeared + luma(sqrt(color)) - luma(smeared), vec3<f32>(0.0));
+    return signal * signal;
 }
 
 fn to_srgb(c: vec3<f32>) -> vec3<f32> {

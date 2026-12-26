@@ -5,7 +5,7 @@
 ### CRT effect (`crt.rs`, `crt.wgsl`)
 
 - **Off by default**, set in Settings ▸ Emulator ▸ Screen and kept in `[crt]` of `c64.toml`: darkness
-  of the gaps between the lines, width of the beam, curvature, each in percent. The change is shown
+  of the gaps between the lines, width of the beam, curvature, color bleed, each in percent. The change is shown
   live behind the Settings window. There is no menu entry: one place per command.
 - **Computed by the graphics card**, in a paint callback of egui (eframe draws with wgpu). The
   picture of the machine is sent as it is and the shader works on each pixel of the display, so that
@@ -16,7 +16,10 @@
   for a brighter color. What a pixel of the display covers is added to its thickness: on a small
   panel the lines melt into the plain picture instead of making a moire pattern. They show from
   about two pixels of the display per line.
-- **Few reads for each pixel**: three lines, one filtered read each. The ignored test `crt_speed`
+- **Color bleed as a composite signal makes it**: the brightness stays sharp, the color is smeared
+  sideways and comes a little late, to the right. Black and white text is unchanged. Not on the 80
+  columns of the C128, which go to the monitor as RGBI.
+- **Few reads for each pixel**: three lines, one filtered read each, and six more with the bleed. The ignored test `crt_speed`
   measures a frame on the graphics card of the computer.
 - **Curvature that hides nothing**: the middle of each edge stays in place and the corners are drawn
   inwards. The same formula places the pointer (`Crt::picture_pos`), so that the light pen, the mouse
@@ -40,5 +43,5 @@
 
 ## Not done
 
-Composite video color bleeding, misaligned colors, phosphor mask and persistence. Scaling by whole
+Misaligned colors, phosphor mask and persistence. Scaling by whole
 factors only.

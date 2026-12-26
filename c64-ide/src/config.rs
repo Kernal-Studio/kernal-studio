@@ -322,6 +322,7 @@ pub struct CrtSection {
     pub scanlines: Option<i64>,
     pub beam_width: Option<i64>,
     pub curvature: Option<i64>,
+    pub color_bleed: Option<i64>,
 }
 
 impl Config {
@@ -985,6 +986,7 @@ pub fn read_crt(path: &Path) -> crate::crt::Crt {
         scanlines: percent(section.scanlines, default.scanlines),
         beam_width: percent(section.beam_width, default.beam_width),
         curvature: percent(section.curvature, default.curvature),
+        color_bleed: percent(section.color_bleed, default.color_bleed),
     }
 }
 
@@ -1000,6 +1002,7 @@ pub fn write_crt(path: &Path, crt: &crate::crt::Crt) -> Result<(), String> {
         ("scanlines", crt.scanlines, default.scanlines),
         ("beam_width", crt.beam_width, default.beam_width),
         ("curvature", crt.curvature, default.curvature),
+        ("color_bleed", crt.color_bleed, default.color_bleed),
     ] {
         let value = (value != default).then(|| toml_edit::value(i64::from(value)));
         write_key(path, "crt", key, value)?;

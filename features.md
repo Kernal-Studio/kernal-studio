@@ -145,8 +145,8 @@ What a program writes on a disk, a tape or an EasyFlash is kept in a file only w
 - **Snapshots panel**: the snapshots of the project with their picture; take, restore, rename,
   delete.
 - **Snapshot files**, including the VICE format (`.vsf`, C64 only) to read and write.
-- **CRT effect** for the look of a tube monitor: scanlines, beam width and curvature, adjustable in
-  the settings. Screenshots and videos keep the plain picture.
+- **CRT effect** for the look of a tube monitor: scanlines, beam width, curvature and color bleed,
+  adjustable in the settings. Screenshots and videos keep the plain picture.
 - **Full screen** of the emulated screen alone.
 - **Screenshot** as PNG.
 - **Video** of the screen as an animated GIF, without sound.
