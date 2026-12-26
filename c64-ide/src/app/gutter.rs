@@ -7,6 +7,8 @@ use egui::text_edit::TextEditOutput;
 
 /// Width of the strip of Git changes.
 const GIT_WIDTH: f32 = 6.0;
+/// Half height of the triangle of a deletion.
+const DELETION_HEIGHT: f32 = 4.0;
 const BREAKPOINT_COLOR: Color32 = Color32::from_rgb(0xe0, 0x40, 0x40);
 const EXECUTION_COLOR: Color32 = Color32::from_rgb(0xe5, 0xc0, 0x40);
 
@@ -107,6 +109,7 @@ impl<'a> Gutter<'a> {
             .then(|| response.interact_pointer_pos())
             .flatten();
         let hover = response.hover_pos();
+        let visible = ui.clip_rect().y_range();
         let mut click = GutterClick::default();
         for (n, row) in output.galley.rows.iter().enumerate() {
             if folding.is_hidden(n) {
@@ -118,6 +121,13 @@ impl<'a> Gutter<'a> {
                 y: output.galley_pos.y + row.pos.y,
                 h: row.rect().height().max(self.font.size),
             };
+            // The triangle of a deletion goes a little beyond its line.
+            if row.y + row.h + DELETION_HEIGHT < visible.min {
+                continue;
+            }
+            if row.y - DELETION_HEIGHT > visible.max {
+                break;
+            }
             self.git_marks(ui, rect, &row, output.galley.rows.len(), hover);
             if self.execution == Some(n + 1) {
                 let band = Rect::from_min_max(
@@ -231,9 +241,9 @@ impl<'a> Gutter<'a> {
             let x = rect.left();
             ui.painter().add(egui::Shape::convex_polygon(
                 vec![
-                    egui::pos2(x, edge - 4.0),
+                    egui::pos2(x, edge - DELETION_HEIGHT),
                     egui::pos2(x + GIT_WIDTH + 1.0, edge),
-                    egui::pos2(x, edge + 4.0),
+                    egui::pos2(x, edge + DELETION_HEIGHT),
                 ],
                 Color32::from_rgb(0xe0, 0x50, 0x50),
                 Stroke::NONE,

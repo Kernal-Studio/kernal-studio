@@ -202,6 +202,9 @@ impl Repo {
     /// State of the project files (not of the rest of the repository).
     pub fn status(&self) -> Result<Status, String> {
         let out = self.run(&[
+            // Read every few seconds: must not lock the index, which would make a git
+            // command typed in a terminal at that moment fail.
+            "--no-optional-locks",
             "status",
             "--porcelain=v2",
             "--branch",

@@ -93,11 +93,6 @@ impl Keywords {
             })
     }
 
-    /// Keyword of a token byte.
-    pub fn by_token(&self, token: u8) -> Option<&Keyword> {
-        self.keywords.iter().find(|k| k.token == Some(token))
-    }
-
     /// Problems: duplicated names or tokens.
     pub fn check(&self) -> Vec<String> {
         let mut problems = Vec::new();
@@ -140,7 +135,6 @@ mod tests {
         .unwrap();
         assert_eq!(k.lookup("print").unwrap().token, Some(0x99));
         assert_eq!(k.lookup("chr$").unwrap().name, "CHR$");
-        assert_eq!(k.by_token(0xC7).unwrap().name, "CHR$");
         assert!(k.check().is_empty());
         let kw = |name: &str| Keyword {
             name: name.into(),

@@ -83,10 +83,6 @@ impl TedSound {
         s.samples.clear();
     }
 
-    pub fn sample_rate(&self) -> u32 {
-        self.sampling.rate
-    }
-
     /// Samples made since the last call.
     pub fn take_samples(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.sampling.samples)
@@ -101,13 +97,6 @@ impl TedSound {
     pub fn reset(&mut self) {
         let sampling = std::mem::take(&mut self.sampling);
         *self = Self::default();
-        self.sampling = sampling;
-    }
-
-    /// Takes the state of another (a snapshot), keeping the sampling.
-    pub fn restore_from(&mut self, saved: TedSound) {
-        let sampling = std::mem::take(&mut self.sampling);
-        *self = saved;
         self.sampling = sampling;
     }
 
