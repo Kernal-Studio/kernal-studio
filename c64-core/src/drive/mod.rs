@@ -308,6 +308,10 @@ pub struct Drive {
     bus: DriveBus,
     /// The last instruction, if it went beyond the cycle asked for.
     undo: Option<Box<Undo>>,
+    /// Record no longer needed, to be filled again instead of allocating one
+    /// (what it holds means nothing).
+    #[serde(skip)]
+    spare: Option<Box<Undo>>,
     /// Debugger's test before each instruction (host state).
     #[serde(skip)]
     watch: Option<DriveWatch>,
@@ -340,6 +344,7 @@ impl Drive {
                 port_b_writes: Vec::new(),
             },
             undo: None,
+            spare: None,
             watch: None,
             captures: Vec::new(),
         };
@@ -486,32 +491,58 @@ impl Drive {
             // An instruction takes at most 8 cycles (with an interrupt).
             let last = cycle - self.bus.st.cycles <= 8;
             if last {
-                self.undo = Some(Box::new(Undo {
-                    cpu: self.cpu.clone(),
-                    state: self.bus.st.clone(),
-                    modified: self.bus.disk.as_ref().is_some_and(|d| d.modified),
-                    changes: Vec::new(),
-                    port_b_before: self.bus.st.via1.port_b(),
-                    port_b_writes: Vec::new(),
-                }));
+                self.record_undo();
                 self.bus.recording = true;
+            } else {
+                self.drop_undo();
             }
             self.step();
             if last {
                 self.bus.recording = false;
-                let changes = std::mem::take(&mut self.bus.changes);
-                let writes = std::mem::take(&mut self.bus.port_b_writes);
                 if self.bus.st.cycles > cycle {
                     if let Some(u) = &mut self.undo {
-                        u.changes = changes;
-                        u.port_b_writes = writes;
+                        std::mem::swap(&mut u.changes, &mut self.bus.changes);
+                        std::mem::swap(&mut u.port_b_writes, &mut self.bus.port_b_writes);
                     }
                 } else {
-                    self.undo = None;
+                    self.drop_undo();
                 }
-            } else {
-                self.undo = None;
+                self.bus.changes.clear();
+                self.bus.port_b_writes.clear();
             }
+        }
+    }
+
+    /// Copies the drive before an instruction, without its changes.
+    fn record_undo(&mut self) {
+        self.drop_undo();
+        let modified = self.bus.disk.as_ref().is_some_and(|d| d.modified);
+        let port_b_before = self.bus.st.via1.port_b();
+        self.undo = Some(match self.spare.take() {
+            Some(mut u) => {
+                u.cpu.clone_from(&self.cpu);
+                u.state.clone_from(&self.bus.st);
+                u.modified = modified;
+                u.changes.clear();
+                u.port_b_before = port_b_before;
+                u.port_b_writes.clear();
+                u
+            }
+            None => Box::new(Undo {
+                cpu: self.cpu.clone(),
+                state: self.bus.st.clone(),
+                modified,
+                changes: Vec::new(),
+                port_b_before,
+                port_b_writes: Vec::new(),
+            }),
+        });
+    }
+
+    /// The last instruction can no longer be undone.
+    fn drop_undo(&mut self) {
+        if let Some(u) = self.undo.take() {
+            self.spare = Some(u);
         }
     }
 
@@ -521,7 +552,7 @@ impl Drive {
         if self.bus.st.cycles <= cycle {
             return;
         }
-        let Some(u) = self.undo.take() else {
+        let Some(mut u) = self.undo.take() else {
             return;
         };
         for change in u.changes.iter().rev() {
@@ -537,8 +568,9 @@ impl Drive {
         if let Some(d) = &mut self.bus.disk {
             d.modified = u.modified;
         }
-        self.cpu = u.cpu;
-        self.bus.st = u.state;
+        std::mem::swap(&mut self.cpu, &mut u.cpu);
+        std::mem::swap(&mut self.bus.st, &mut u.state);
+        self.spare = Some(u);
         // Copies of the undone instruction's aftermath are no longer true; the
         // copy before it stays (it is taken again with the same content).
         let back = self.bus.st.cycles;
