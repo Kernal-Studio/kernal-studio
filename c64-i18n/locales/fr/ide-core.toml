@@ -465,6 +465,22 @@
 "Unexpected response from GitHub: {error}" = "Réponse inattendue de GitHub : {error}"
 "The version number of the latest release is not recognised: {tag}" = "Le numéro de la dernière version publiée n'est pas reconnu : {tag}"
 
+"Copy the last crash report" = "Copier le dernier rapport de plantage"
+"For a bug report. All of them: {path}" = "Pour signaler un problème. Tous les rapports : {path}"
+
+# recovery.rs (decision 0050)
+"Unsaved changes cannot be kept safe: {error}" = "Les modifications non enregistrées ne peuvent pas être protégées : {error}"
+"Unsaved changes restored. Save the files to keep them." = "Modifications restaurées. Enregistrer les fichiers pour les garder."
+"{name} has other unsaved changes: its recovered version was not restored." = "{name} a d'autres modifications non enregistrées : sa version récupérée n'a pas été restaurée."
+"Recover unsaved changes" = "Récupérer les modifications non enregistrées"
+"Kernal Studio did not close normally. These files had unsaved changes:" = "Kernal Studio ne s'est pas fermé normalement. Ces fichiers avaient des modifications non enregistrées :"
+"Crash report: {path}" = "Rapport de plantage : {path}"
+"Opens the files with their changes, not saved yet" = "Ouvre les fichiers avec leurs modifications, pas encore enregistrées"
+"Discard the changes" = "Abandonner les modifications"
+"Forgets these changes for good" = "Oublie définitivement ces modifications"
+"Later" = "Plus tard"
+"Asks again when the project is next opened" = "Redemande à la prochaine ouverture du projet"
+
 # app.rs: 1541 debugger (decision 0033)
 "Address of the drive's processor" = "Adresse du processeur du lecteur"
 "One instruction of the drive's processor, entering subroutines" = "Une instruction du processeur du lecteur, en entrant dans les sous-programmes"

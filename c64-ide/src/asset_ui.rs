@@ -263,25 +263,83 @@ impl AssetEditor {
     /// Takes the file changed outside the IDE, as one step of the undo
     /// history. On an error, the editor keeps its content.
     pub fn accept_disk(&mut self) -> Result<(), String> {
+        if self.is_read_only() {
+            return self.reload();
+        }
         let disk = disk_state(&self.path);
+        self.take_step(&self.path.clone())?;
+        self.disk = disk;
+        self.dirty = false;
+        Ok(())
+    }
+
+    /// Takes the unsaved content kept in `copy` before a crash (decision 0050), as one step of
+    /// the undo history. `hash`: the file it was made from.
+    pub fn recover(&mut self, copy: &Path, hash: Option<u64>) -> Result<(), String> {
+        self.take_step(copy)?;
+        self.set_unsaved(hash);
+        Ok(())
+    }
+
+    /// The same for a file that no longer exists.
+    pub fn recovered(path: &Path, copy: &Path, hash: Option<u64>) -> Result<Self, String> {
+        let mut asset = Self::open(copy, None, c64_core::VideoStandard::Pal)?;
+        asset.path = path.to_path_buf();
+        asset.set_unsaved(hash);
+        Ok(asset)
+    }
+
+    fn set_unsaved(&mut self, hash: Option<u64>) {
+        // No file has this date: its content is compared.
+        self.disk = hash.map(|h| ((std::time::SystemTime::UNIX_EPOCH, 0), h));
+        self.set_dirty();
+    }
+
+    /// Hash of the file as last read or written.
+    pub fn disk_hash(&self) -> Option<u64> {
+        self.disk.map(|(_, hash)| hash)
+    }
+
+    /// Grows with each change of the content.
+    pub fn version(&self) -> u64 {
+        match &self.editor {
+            Editor::Sprites(e) => e.version,
+            Editor::Font(e) => e.version,
+            Editor::Bitmap(e) => e.version,
+            Editor::Music(e) => e.version,
+            Editor::Sid(_) => 0,
+        }
+    }
+
+    /// Writes the content to a file, nothing else.
+    pub fn write_content(&self, path: &Path) -> Result<(), String> {
+        match &self.editor {
+            Editor::Sprites(e) => e.sheet.save(path),
+            Editor::Font(e) => e.font.save(path),
+            Editor::Bitmap(e) => e.bitmap.save(path),
+            Editor::Music(e) => e.music.save(path),
+            Editor::Sid(_) => Ok(()),
+        }
+    }
+
+    /// The content of another file, as one step of the undo history.
+    fn take_step(&mut self, path: &Path) -> Result<(), String> {
         match &mut self.editor {
             Editor::Sprites(e) => {
-                let sheet = SpriteSheet::load(&self.path)?;
+                let sheet = SpriteSheet::load(path)?;
                 e.change(|e| {
                     e.current = e.current.min(sheet.sprites.len() - 1);
                     e.sheet = sheet;
                 });
             }
             Editor::Font(e) => {
-                let font = Font::load(&self.path)?;
+                let font = Font::load(path)?;
                 e.change(|e| e.font = font);
             }
-            Editor::Bitmap(e) => e.replace_as_step(Bitmap::load(&self.path)?),
-            Editor::Music(e) => e.replace_as_step(Music::load(&self.path)?),
-            Editor::Sid(_) => return self.reload(),
+            Editor::Bitmap(e) => e.replace_as_step(Bitmap::load(path)?),
+            Editor::Music(e) => e.replace_as_step(Music::load(path)?),
+            Editor::Sid(_) => {}
         }
-        self.disk = disk;
-        self.dirty = false;
         Ok(())
     }
 
@@ -296,23 +354,12 @@ impl AssetEditor {
                 name = self.file_name()
             ));
         }
+        self.write_content(&self.path)?;
         let auto = match &self.editor {
-            Editor::Sprites(e) => {
-                e.sheet.save(&self.path)?;
-                e.sheet.auto_export
-            }
-            Editor::Font(e) => {
-                e.font.save(&self.path)?;
-                e.font.auto_export
-            }
-            Editor::Bitmap(e) => {
-                e.bitmap.save(&self.path)?;
-                e.bitmap.auto_export
-            }
-            Editor::Music(e) => {
-                e.music.save(&self.path)?;
-                e.music.auto_export
-            }
+            Editor::Sprites(e) => e.sheet.auto_export,
+            Editor::Font(e) => e.font.auto_export,
+            Editor::Bitmap(e) => e.bitmap.auto_export,
+            Editor::Music(e) => e.music.auto_export,
             Editor::Sid(_) => false,
         };
         self.disk = disk_state(&self.path);

@@ -48,6 +48,8 @@ debug it, all in one application.
 - **Changes made by another program** are noticed, in text files as in sprites, fonts, pictures and
   music: an unmodified file reloads by itself; a modified one lets you choose between the version on disk and yours.
 - Nothing is lost by accident: unsaved changes are always pointed out before closing.
+- **Recovery after a crash**: unsaved changes are offered when the project is next opened, and
+  the crash report is kept for a bug report.
 
 ## Code editor
 

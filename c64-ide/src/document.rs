@@ -93,6 +93,14 @@ pub enum DiskChange {
     Deleted,
 }
 
+/// What the changes of a tab were made from.
+pub enum Origin<'a> {
+    /// Text read or written last, lines ended by `\n`.
+    Text { text: &'a str, crlf: bool },
+    /// Hash of the file.
+    Asset(Option<u64>),
+}
+
 /// What `Document::check_disk` found.
 #[derive(Debug, PartialEq, Eq)]
 pub enum DiskCheck {
@@ -123,6 +131,14 @@ impl Document {
             disk_stamp: stamp(path),
             ..Self::without_text(path.to_path_buf())
         })
+    }
+
+    /// Text of a file that is not read, or no longer exists.
+    pub fn with_text(path: &Path, text: String) -> Self {
+        Self {
+            text,
+            ..Self::without_text(path.to_path_buf())
+        }
     }
 
     /// Tab of a sprite, font or music editor.
@@ -516,6 +532,59 @@ impl Document {
 
     pub fn is_dirty(&self) -> bool {
         self.text != self.saved_text || self.assets().any(AssetEditor::is_dirty)
+    }
+
+    /// Asset editor with the unsaved changes.
+    fn dirty_asset(&self) -> Option<&AssetEditor> {
+        self.assets().find(|a| a.is_dirty())
+    }
+
+    /// What the unsaved changes were made from (decision 0050).
+    pub fn origin(&self) -> Origin<'_> {
+        match self.dirty_asset() {
+            Some(asset) => Origin::Asset(asset.disk_hash()),
+            None => Origin::Text {
+                text: &self.saved_text,
+                crlf: self.crlf,
+            },
+        }
+    }
+
+    /// Changes with the unsaved content.
+    pub fn unsaved_hash(&self) -> u64 {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hasher = DefaultHasher::new();
+        match self.dirty_asset() {
+            Some(asset) => (asset.version(), asset.disk_hash()).hash(&mut hasher),
+            None => (&self.text, &self.saved_text).hash(&mut hasher),
+        }
+        hasher.finish()
+    }
+
+    /// Writes the unsaved content elsewhere: the tab keeps its changes.
+    pub fn write_copy(&self, path: &Path) -> Result<(), String> {
+        match self.dirty_asset() {
+            Some(asset) => asset.write_content(path),
+            None => crate::safe_write::write_atomic(path, self.text.as_bytes())
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    /// The text comes from a crash, changed from `base`: as before the crash, the file is
+    /// compared with it.
+    pub fn recover_text(&mut self, base: String, crlf: bool) {
+        self.saved_text = base;
+        self.crlf = crlf;
+        self.disk_stamp = None;
+        self.disk_change = None;
+    }
+
+    /// The same for an asset: takes the unsaved content from `copy`, as an undo step.
+    pub fn recover_asset(&mut self, copy: &Path, hash: Option<u64>) -> Result<(), String> {
+        match &mut self.asset {
+            Some(asset) => asset.recover(copy, hash),
+            None => Ok(()),
+        }
     }
 
     pub fn file_name(&self) -> String {

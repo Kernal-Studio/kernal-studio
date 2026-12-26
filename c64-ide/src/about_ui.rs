@@ -173,6 +173,18 @@ impl AboutWindow {
             ui.add_space(8.0);
             ui.hyperlink_to(tr!("Source code and releases"), version::REPOSITORY);
             ui.hyperlink_to(tr!("Documentation packs"), crate::doc_download::REPOSITORY);
+            if let Some(log) = crate::config::crash_log().filter(|log| log.is_file())
+                && ui
+                    .button(tr!("Copy the last crash report"))
+                    .on_hover_text(tr!(
+                        "For a bug report. All of them: {path}",
+                        path = log.display()
+                    ))
+                    .clicked()
+                && let Some(report) = crate::crash::last(&log)
+            {
+                ui.ctx().copy_text(report);
+            }
             ui.add_space(8.0);
             ui.separator();
             ui.add_space(4.0);

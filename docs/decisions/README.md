@@ -57,6 +57,7 @@ a choice changes, its record is rewritten in the same change. A new subject gets
 - [0038. Files changed outside, renamed or deleted](0038-files-changed-and-renamed.md)
 - [0039. Git integration](0039-git.md)
 - [0040. Split view and session](0040-split-view-and-session.md)
+- [0050. Recovery after a crash](0050-recovery-after-a-crash.md)
 
 ## Interface
 

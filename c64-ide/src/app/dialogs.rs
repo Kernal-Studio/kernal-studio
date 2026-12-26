@@ -35,6 +35,8 @@ pub(super) enum Dialog {
     /// Choice of a program in a disk image or a tape archive.
     PickProgram(Box<ProgramPicker>),
     Unsaved(Guarded),
+    /// Work left by a crash.
+    Recover(Box<crate::recovery::Found>),
 }
 
 impl IdeApp {
@@ -383,6 +385,74 @@ impl IdeApp {
                     // If writing fails, the action is not run.
                     if saved {
                         self.run_guarded(ctx, guarded);
+                    }
+                    return;
+                }
+            }
+            Dialog::Recover(found) => {
+                let root = self.project.as_ref().map(|p| p.root.as_path());
+                let log = config::crash_log().filter(|log| {
+                    std::fs::metadata(log)
+                        .and_then(|m| m.modified())
+                        .is_ok_and(|crash| crash >= found.written)
+                });
+                let mut choice = None;
+                let modal = egui::Modal::new(egui::Id::unique("recover")).show(ctx, |ui| {
+                    ui.set_width(440.0);
+                    ui.heading(tr!("Recover unsaved changes"));
+                    ui.add_space(4.0);
+                    ui.label(tr!(
+                        "Kernal Studio did not close normally. These files had unsaved changes:"
+                    ));
+                    egui::ScrollArea::vertical()
+                        .max_height(200.0)
+                        .show(ui, |ui| {
+                            for file in &found.files {
+                                let name = match root {
+                                    Some(root) => session::saved_path(root, &file.path),
+                                    None => file.path.display().to_string(),
+                                };
+                                ui.label(RichText::new(format!("  • {name}")).monospace());
+                            }
+                        });
+                    if let Some(log) = log {
+                        ui.add_space(4.0);
+                        ui.label(tr!("Crash report: {path}", path = log.display()));
+                    }
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui
+                            .button(tr!("Restore"))
+                            .on_hover_text(tr!("Opens the files with their changes, not saved yet"))
+                            .clicked()
+                        {
+                            choice = Some(true);
+                        }
+                        if ui
+                            .button(tr!("Discard the changes"))
+                            .on_hover_text(tr!("Forgets these changes for good"))
+                            .clicked()
+                        {
+                            choice = Some(false);
+                        }
+                        if ui
+                            .button(tr!("Later"))
+                            .on_hover_text(tr!("Asks again when the project is next opened"))
+                            .clicked()
+                        {
+                            close = true;
+                        }
+                    });
+                });
+                close |= modal.should_close();
+                if let Some(restore) = choice
+                    && let Some(Dialog::Recover(found)) = self.dialog.take()
+                {
+                    if restore {
+                        self.recover(ctx, *found);
+                    } else {
+                        found.delete();
+                        self.offer_recovery();
                     }
                     return;
                 }

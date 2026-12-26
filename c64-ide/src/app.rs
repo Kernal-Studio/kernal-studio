@@ -11,6 +11,7 @@ mod links;
 mod menus;
 mod panes;
 mod projects;
+mod recovery;
 mod search;
 mod shortcuts;
 mod tabs;
@@ -116,6 +117,8 @@ pub struct IdeApp {
     folds: SavedFolds,
     /// Editor view of the project as last read or written (decision 0040).
     session: Option<Session>,
+    /// Unsaved changes kept safe from a crash (decision 0050).
+    recovery: crate::recovery::Recovery,
     /// Time of the last look at the changes of the view.
     last_session_check: f64,
     /// Watched variables (saved with the project).
@@ -216,6 +219,7 @@ impl IdeApp {
             bps: Breakpoints::default(),
             folds: SavedFolds::default(),
             session: None,
+            recovery: crate::recovery::Recovery::new(config::recovery_dir()),
             last_session_check: 0.0,
             watches: Vec::new(),
             watch_input: String::new(),
@@ -275,6 +279,9 @@ impl IdeApp {
         let path = project_path.or_else(|| app.recent.first().filter(|p| p.is_dir()).cloned());
         if let Some(path) = path {
             app.open_project(&cc.egui_ctx, &path);
+        }
+        if app.project.is_none() {
+            app.offer_recovery();
         }
         app.apply_video();
         app.apply_sid_model();
@@ -694,6 +701,7 @@ impl eframe::App for IdeApp {
         } else {
             self.watch_session(&ctx, now);
         }
+        self.watch_recovery(&ctx, now);
         self.update_title(&ctx);
     }
 }
