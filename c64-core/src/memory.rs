@@ -326,14 +326,18 @@ impl Roms {
         .collect()
     }
 
+    /// Asked at each memory access: no list of names here.
     pub fn presence(&self) -> RomPresence {
         RomPresence {
             basic: self.basic.is_some(),
             kernal: self.kernal.is_some(),
             chargen: self.chargen.is_some(),
             drive: self.drive.is_some(),
-            c128: self.missing_c128().is_empty(),
-            ted: self.missing_ted(crate::VideoStandard::Pal).is_empty(),
+            c128: self.c128_kernal.is_some()
+                && self.c128_basic_lo.is_some()
+                && self.c128_basic_hi.is_some()
+                && self.c128_chargen.is_some(),
+            ted: self.plus4_kernal.is_some() && self.plus4_basic.is_some(),
             dos1551: self.dos1551.is_some(),
         }
     }
