@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use c64_i18n::tr;
 
 pub use asminfo::parse_asminfo;
-pub use debuginfo::{BasicLine, DebugInfo, LineRange, parse_debug_info, same_file};
+pub use debuginfo::{BasicLine, DebugInfo, LineRange, RealPaths, parse_debug_info, same_file};
 pub use symbols::{Symbol, parse_symbols};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

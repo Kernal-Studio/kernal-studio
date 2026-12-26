@@ -125,7 +125,7 @@ impl IdeApp {
         } else {
             self.bps
                 .execution_line(self.emu.snapshot())
-                .filter(|(f, _)| c64_toolchain::same_file(f, &self.docs[i].path))
+                .filter(|(f, _)| self.bps.same_file(f, &self.docs[i].path))
                 .map(|(_, l)| l)
         };
         // Blocks changed since the last commit of the branch.

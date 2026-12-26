@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use c64_toolchain::basic::inspect;
-use c64_toolchain::{DebugInfo, same_file};
+use c64_toolchain::{DebugInfo, RealPaths};
 
 use c64_debug::{Expr, SymbolTable};
 use serde::{Deserialize, Serialize};
@@ -47,6 +47,8 @@ pub struct Breakpoints {
     /// Addresses of the 1541's processor (decision 0033).
     drive: BTreeMap<u16, Settings>,
     debug: Option<DebugInfo>,
+    /// Paths resolved once: the lists are read at every frame.
+    paths: RealPaths,
     /// The effective set changed: to send again to the emulator.
     dirty: bool,
     /// The list changed: to save with the project.
@@ -221,11 +223,22 @@ impl Breakpoints {
         self.changed();
     }
 
+    /// Whether two paths designate the same file, without asking the file
+    /// system again at every frame.
+    pub fn same_file(&self, a: &Path, b: &Path) -> bool {
+        self.paths.same_file(a, b)
+    }
+
+    /// Files may have changed place on the disk, or a new one is shown.
+    pub fn files_changed(&self) {
+        self.paths.forget();
+    }
+
     /// Code addresses of a line, from the last build.
     pub fn addresses_for_line(&self, file: &Path, line: usize) -> Vec<u16> {
         self.debug
             .as_ref()
-            .map(|d| d.addresses_for(file, line))
+            .map(|d| d.addresses_in(line, |source| self.same_file(source, file)))
             .unwrap_or_default()
     }
 
@@ -235,7 +248,7 @@ impl Breakpoints {
     pub fn lines_of(&self, file: &Path) -> Vec<(usize, Option<bool>)> {
         self.lines
             .iter()
-            .filter(|(f, _)| same_file(f, file))
+            .filter(|(f, _)| self.same_file(f, file))
             .flat_map(|(f, lines)| lines.keys().map(move |&l| (l, self.resolved(f, l))))
             .collect()
     }
@@ -243,7 +256,7 @@ impl Breakpoints {
     fn resolved(&self, file: &Path, line: usize) -> Option<bool> {
         self.debug
             .as_ref()
-            .map(|d| !d.addresses_for(file, line).is_empty())
+            .map(|_| !self.addresses_for_line(file, line).is_empty())
     }
 
     /// List for display: (file, line, addresses, settings).
@@ -353,6 +366,7 @@ impl Breakpoints {
     /// New debug information (after a successful build).
     pub fn set_debug(&mut self, debug: Option<DebugInfo>) {
         self.debug = debug;
+        self.files_changed();
         self.dirty = true;
     }
 
@@ -435,6 +449,7 @@ impl Breakpoints {
         self.memory.clear();
         self.drive.clear();
         self.debug = None;
+        self.files_changed();
         for b in saved {
             let settings = Settings {
                 condition: b.condition.clone(),
@@ -475,12 +490,14 @@ impl Breakpoints {
             let file = project::moved_path(&file, from, to).unwrap_or(file);
             self.lines.entry(file).or_default().extend(lines);
         }
+        self.files_changed();
         self.changed();
     }
 
     /// A file or folder was deleted.
     pub fn deleted(&mut self, path: &Path) {
         self.lines.retain(|f, _| !f.starts_with(path));
+        self.files_changed();
         self.changed();
     }
 }
@@ -657,6 +674,39 @@ mod tests {
         bp.deleted(Path::new("/p/src"));
         assert!(bp.lines_of(Path::new("/p/src/a.asm")).is_empty());
         assert_eq!(bp.line_list().len(), 1);
+    }
+
+    /// Links and `..` lead to the breakpoints of a file, and the disk is not
+    /// read again while drawing.
+    #[test]
+    #[cfg(unix)]
+    fn paths_are_resolved_once() {
+        let tmp = crate::project::tests::TempDir::new();
+        let (main, link) = (tmp.0.join("main.asm"), tmp.0.join("link.asm"));
+        std::fs::create_dir(tmp.0.join("lib")).unwrap();
+        std::fs::write(&main, "").unwrap();
+        std::os::unix::fs::symlink(&main, &link).unwrap();
+        let dots = tmp.0.join("lib/../main.asm");
+        let mut bp = Breakpoints::default();
+        bp.toggle_line(&link, 4);
+        bp.set_debug(Some(DebugInfo {
+            sources: vec!["KickAss.jar:/include/autoinclude.asm".into(), main.clone()],
+            ..debug()
+        }));
+        // Line 2 of the second source.
+        bp.toggle_line(&link, 2);
+        let expected = vec![(2, Some(true)), (4, Some(false))];
+        assert_eq!(bp.lines_of(&main), expected);
+        assert_eq!(bp.lines_of(&dots), expected);
+        assert!(bp.lines_of(&tmp.0.join("other.asm")).is_empty());
+
+        // The link now leads elsewhere: seen after a build or a new tab.
+        std::fs::remove_file(&link).unwrap();
+        std::fs::write(&link, "").unwrap();
+        assert_eq!(bp.lines_of(&main), expected);
+        bp.files_changed();
+        assert!(bp.lines_of(&main).is_empty());
+        assert_eq!(bp.lines_of(&link), [(2, Some(false)), (4, Some(false))]);
     }
 
     #[test]

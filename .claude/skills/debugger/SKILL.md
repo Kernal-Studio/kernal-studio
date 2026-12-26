@@ -78,6 +78,8 @@ Workspace root is `/home/damien/dev/kernal-studio/kernal-studio` (crates are top
   `mark_dirty`, `take_unsaved`, `to_saved/load_saved`, `moved/deleted` (file renames).
   Persistence types `SavedBreakpoint {file, line, address, end, access, condition, from, drive}`, `SavedDebug {breakpoints, watches}` -> `.c64/debug.toml`
   via `project_dir::{read, replace, DEBUG}`.
+  Paths are compared with `Breakpoints::same_file` (`c64_toolchain::RealPaths`, resolved once), never with
+  `c64_toolchain::same_file`, which asks the disk: these lists are read at every frame. Whatever moves or opens files calls `files_changed()`.
 - `app.rs` (debugger parts): `Pane::{Cpu, Port, Disasm, Stack, Breakpoints, Watches, Memory,
   History, Sid, Vic, Ted, DriveCpu, DriveDisasm, DriveMemory, Screen}` rendered by `pane_body`; `breakpoints_section`, `watches_section`,
   `condition_field` + `ConditionLanguage::{Machine(&SymbolTable), Basic}`, `debugs_basic`,
