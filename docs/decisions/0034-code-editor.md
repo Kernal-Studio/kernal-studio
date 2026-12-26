@@ -25,6 +25,10 @@ before it does:
   each non-blank one is indented.
 - Shift+Tab, and Backspace inside the indentation, go back to the previous stop.
 - Enter carries over the indentation of the current line, or of the last non-empty one.
+- What is typed applies in the order it was typed, even when one frame receives several keys
+  (`typed_keys.rs`). One of these keys typed after a letter, a paste or a cursor key waits, with
+  all that follows, for the next frame, which is asked for at once: the `TextEdit` does its part
+  in between, so there is no second implementation of its editing, cursor and undo.
 
 ### Find, replace, go to line (`find.rs`)
 
