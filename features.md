@@ -276,6 +276,7 @@ On macOS, Cmd replaces Ctrl, except in Ctrl+Space and Ctrl+Tab.
 | F2 or Ctrl+click / Alt+Left | Go to definition / go back |
 | Ctrl+Shift+click | Show the address in the Memory panel |
 | F4 / Shift+F4 / Ctrl+F4 | Fold or unfold the block / fold all / unfold all |
+| Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z | Undo / redo, also in the sprite, font, bitmap and music editors |
 
 ### Building and debugging
 
@@ -322,6 +323,5 @@ On macOS, Cmd replaces Ctrl, except in Ctrl+Space and Ctrl+Tab.
 - **Disk drive**: one only, as device 8.
 - **Cartridges**: Final Cartridge, Retro Replay and similar ones are not supported.
 - **Bitmap editor**: no multicolour pictures.
-- **Sprite, font and music editors**: undo, but no redo.
 - **Code editor**: no automatic completion.
 - **Git**: no pull or merge.

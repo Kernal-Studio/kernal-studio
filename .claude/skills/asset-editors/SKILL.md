@@ -82,8 +82,8 @@ UI layer:
   (chargen ROM, `keyboard` flag, `sound` sink, `sound_error`, `sid_model`, `video` standard of the project), `EditorAction`
   (`None|Save|SaveWith(msg)|Export|Message|Open`), shared widgets (`color_combo`, `swatch_text`,
   `color_source` (swatch to paint with + arrow to change the color), `transform_buttons` -> `Transform`, `tool_spacing`, `export_tools` (picture buttons), `Grid` + `GridInput` pixel grid with Bresenham strokes via `line_cells`, plus `drag`
-  (pressed cell, pointer cell), `clicked`, `secondary_clicked`, `rect`, `cell`; `Undo<T>` of whole states,
-  limit `UNDO_LIMIT=100`, `SC_UNDO`, `undo_requested`, `apply_edit` (a `pixel_tool::Edit`
+  (pressed cell, pointer cell), `clicked`, `secondary_clicked`, `rect`, `cell`; `Undo<T>` = undo and
+  redo of whole states, limit `UNDO_LIMIT=100`, `Step::{Undo, Redo}`, `step_requested`, `history_buttons`, `apply_edit` (a `pixel_tool::Edit`
   through a `set` closure), `pick_import` -> `Imported::{Bytes, Picture}`), `SpriteEditor` (`tool`,
   `playing`; `tool_row` = every command, `import`, `preview_box` (expansion, animation), `preview_strip`), `FontEditor` (`source`,
   `tool`; `tool_row`, `import`, `char_table` (16 per row, only `len` characters), `text_preview`,
@@ -97,13 +97,13 @@ UI layer:
   Drop(block, at)}` is applied by the editor through `change` (undo + save). Never read the context's data
   inside `ui.input_mut` (one lock: deadlock).
 - `bitmap_ui.rs`: `BitmapEditor` (`pens` = colours of the two buttons, `tool`, `rule`, `zoom`/`origin`/`fitted`
-  view, `selection`, `floating`, `undo` + `redo`), `ui` = one wrapped row of picture buttons (`tool_row`, `selection_row`, `picture_row`, `export_tools`; `choice` = menu of a few values), then `view` (one
+  view, `selection`, `floating`, `undo`), `ui` = one wrapped row of picture buttons (`tool_row`, `selection_row`, `picture_row`, `export_tools`; `choice` = menu of a few values), then `view` (one
   texture drawn zoomed, grid, outlines) beside `preview`/`palette`/`information`. `Rule {Deny, Reuse, Replace}`,
   `Dither {None, Even, Odd}`, `GridLines {None, Cells, Pixels}`, `MAX_ZOOM` 32, `MAX_PEN` 16. A button held is a
   `Gesture` (`GestureKind {Paint, Recolor, Select, Pick, Done}`) with the `base` picture: `follow` repaints shapes from `base` each frame, `finish(base)` pushes one undo step and
   saves. `keys` reads the raw events (letters by logical key, digits by physical key through `music_ui::hex_digit`,
-  for AZERTY). `redo_requested` must be read before `undo_requested`. It does not use `PixelTool`/`Grid`
-  (sources 0-3, small grids). It is the only editor with redo; `replace()` keeps view and tools on a reload.
+  for AZERTY). It does not use `PixelTool`/`Grid`
+  (sources 0-3, small grids). `replace()` keeps view and tools on a reload.
 - `music_ui.rs`: `MusicEditor` (`song`/`position` shown, one wrapped row of picture buttons (decision 0045): `play_buttons`, `song_choice` (choice, name, New/Duplicate/Remove,
   speed), octave and step, `settings` (box of `icons::tool_popup`: rows, standard, title/author/released, size), `export_tools`, `export_sid` with a file dialog; `warnings` (lines only when something is wrong); order panel,
   `block_bar` + grid (block = `anchor` + cursor: `block`, `block_cells`, `transpose`, `set_block_instrument`,
@@ -159,8 +159,10 @@ Integration (other files):
   so the tab dot only appears during a stroke/typing or after a failed save. Closing a tab / guarded
   actions call `save_assets`. After a write app.rs calls `refresh_tree()` so exports show in the tree.
 - **Undo**: `Undo<T>` stores whole cloned states (sheet / font / picture / music). `change(|e| ...)` pushes then
-  mutates (sprite/font); grid strokes push once at `input.started`; music pushes `before` when a frame
-  changed the model and `editing` was false. Ctrl+Z is read by `undo_requested(ui)` only if
+  mutates (sprite/font); grid strokes push once, at the first pixel changed (`stroke_kept`); music pushes `before` when a frame
+  changed the model and `editing` was false. `push` forgets what was undone; a change that is not a step
+  (name of a sprite, options of the preview) calls `forget_undone`. Each editor has `step_history(step)`, which must keep
+  its selection inside the new state (the buttons act in the middle of a frame). Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z are read by `step_requested(ui)` only if
   `context.keyboard` (no dialog, C64 does not own the keyboard) and no text field has focus.
 - **Two areas** (decision 0040): a file shown in two areas has one `AssetEditor` per area (`Document::use_view`, `AssetEditor::duplicate`); after a save, the other one reloads (`revision`, `follow`). `context.keyboard` is only true in the focused area.
 - **Tab model** (decision 0045): the asset editor replaces the text view; all text-only commands use
@@ -203,7 +205,7 @@ Integration (other files):
    `tool_row` of the editor. For both editors: a `Transform` variant + entry in `transform_buttons` + arm in each `tool_row`. Applying goes through `self.change(|e| ...)` so it is undoable and
    returns `EditorAction::Save`.
 3. For a tool that needs the pointer (line, fill): add a mode field to the editor struct + `new()`, and use
-   `GridInput` (`paint`, `started`, `released`, `hover`) from `Grid::show`; push undo once on `started`; bump
+   `GridInput` (`paint`, `started`, `released`, `hover`) from `Grid::show`; push undo once per stroke (`stroke_kept`); bump
    `self.version` per changed cell; return `Save` on `released` (copy how the sprite painting loop works).
 4. New texts: `tr!("...")` + entry in `c64-i18n/locales/fr/editors-help.toml`; run `cargo test -p c64-i18n`.
 5. Selection, copy/paste, Erase and import already exist (decision 0045): a tool that works on an area
@@ -219,7 +221,7 @@ Follow the four existing ones; touch, in order:
    constants, never `.const`). Add a round-trip test like `save_load_and_exports`.
 2. `assets/mod.rs`: `pub mod <kind>;` (and update the module doc comment).
 3. `asset_ui.rs`: add the extension to `is_asset`; variant in `enum Editor`; a `<Kind>Editor` struct with
-   `new(model)`, `version`, `undo: Undo<Model>`, `ui(...) -> EditorAction`; then extend EVERY `match` on
+   `new(model)`, `version`, `undo: Undo<Model>`, `step_history`, `ui(..., step, ...) -> EditorAction`; then extend EVERY `match` on
    `Editor`: `AssetEditor::open` (empty file -> `Default`), `save` (also returns the `auto_export`
    flag), `export` (asm + bin), `reload`, `accept_disk`, `label` (a `tr!` name), `ui` (version-diff for `dirty`),
    plus a `#[cfg(test)] fn <kind>_mut`. Put the export buttons with `export_tools(ui, &mut model.auto_export,
