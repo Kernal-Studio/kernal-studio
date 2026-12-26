@@ -17,3 +17,6 @@
 # Video standard (decision 0011)
 "Machine" = "Machine"
 "Text" = "Texte"
+
+# emu_ui.rs (memory view), settings_ui.rs
+"Screen" = "Écran"

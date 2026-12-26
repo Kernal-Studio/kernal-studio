@@ -296,6 +296,17 @@ impl IdeApp {
             ) {
                 crate::title_bar::toggle_fullscreen(ctx);
             }
+            let item = Item::new(tr!("Emulated screen in full screen"))
+                .keys(SC_EMU_FULL_SCREEN)
+                .enabled(!self.emu.is_idle())
+                .disabled_hover(tr!("No program is running."))
+                .hover(tr!(
+                    "Only the picture of the machine, which has the keyboard. The same keys \
+                     go back to the IDE."
+                ));
+            if m.item(item) {
+                self.emu.toggle_full_screen(ctx);
+            }
             m.separator();
             if m.item(Item::new(tr!("Larger text")).keys(SC_ZOOM_IN)) {
                 self.font_size = (self.font_size + 1.0).min(crate::fonts::MAX_SIZE.into());

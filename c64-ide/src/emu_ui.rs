@@ -1,5 +1,7 @@
 //! Emulator panels: 6510 CPU state and memory view.
 
+mod full_screen;
+
 use std::path::{Path, PathBuf};
 
 use c64_core::Region;
@@ -97,6 +99,15 @@ enum MemView {
     Ram1,
 }
 
+/// The two screens of a C128; the other machines only have the first one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ScreenId {
+    /// Picture of the VIC-II or of the TED.
+    Main,
+    /// 80-column picture of the VDC.
+    Vdc,
+}
+
 pub struct EmuView {
     emulator: Emulator,
     snap: Snapshot,
@@ -164,13 +175,22 @@ pub struct EmuView {
     /// Is the 80-column screen drawn by the emulator?
     vdc_screen_on: bool,
     /// Picture of the 80-column screen, and the publication it comes from.
-    vdc_tex: Option<(egui::TextureHandle, u64)>,
+    vdc_picture: crate::crt::Picture,
+    vdc_version: u64,
     /// Folder where the emulator also writes the quick slots.
     snapshot_dir: Option<std::path::PathBuf>,
     history_on: bool,
-    screen_tex: Option<egui::TextureHandle>,
-    /// What the texture shows: (frame, snapshot version, beam).
-    screen_tex_key: Option<(u64, u64, bool)>,
+    screen_picture: crate::crt::Picture,
+    /// What the picture shows: (frame, snapshot version, beam).
+    screen_key: Option<(u64, u64, bool)>,
+    /// CRT effect on the two screens (decision 0051).
+    crt: crate::crt::Crt,
+    /// A screen fills the monitor (decision 0051).
+    full_screen: Option<full_screen::FullScreen>,
+    /// Screen that last had the keyboard.
+    last_screen: ScreenId,
+    /// Screen whose panel takes the keyboard as soon as it is drawn.
+    focus_screen: Option<ScreenId>,
     keys: crate::keymap::KeyCapture,
     /// The keyboard went to the C64 in the previous frame.
     keyboard_captured: bool,
@@ -289,17 +309,22 @@ impl EmuView {
             drive_debug_on: false,
             visible_rows: 0..0,
             symbols: Default::default(),
-            screen_tex: None,
+            screen_picture: crate::crt::Picture::new("c64-screen", 0),
             show_beam: false,
             debug_requested: Default::default(),
             launch_requested: Default::default(),
             frame_captured: false,
             sid_scope_on: false,
             vdc_screen_on: false,
-            vdc_tex: None,
+            vdc_picture: crate::crt::Picture::new("vdc-screen", 1),
+            vdc_version: 0,
             snapshot_dir: None,
             history_on: false,
-            screen_tex_key: None,
+            screen_key: None,
+            crt: Default::default(),
+            full_screen: None,
+            last_screen: ScreenId::Main,
+            focus_screen: None,
             keys,
             keyboard_captured: false,
             audio,
@@ -1659,28 +1684,147 @@ impl EmuView {
         egui::ColorImage::new([line_pixels, lines], pixels)
     }
 
-    /// Updates the screen texture (normal frame or full raster).
-    fn update_screen_texture(&mut self, ctx: &egui::Context) {
+    /// Updates the picture of the screen (normal frame or full raster).
+    fn update_screen_picture(&mut self) {
         let beam = self.show_beam;
         let key = (
             self.snap.frame_count,
             if beam { self.snap.version } else { 0 },
             beam,
         );
-        if self.screen_tex_key != Some(key) || self.screen_tex.is_none() {
+        if self.screen_key != Some(key) {
             let image = if beam {
                 self.raster_image()
             } else {
                 self.frame_image()
             };
-            match &mut self.screen_tex {
-                Some(tex) => tex.set(image, egui::TextureOptions::NEAREST),
-                None => {
-                    self.screen_tex =
-                        Some(ctx.load_texture("c64-screen", image, egui::TextureOptions::NEAREST))
-                }
+            self.screen_picture.set(image);
+            self.screen_key = Some(key);
+        }
+    }
+
+    /// Updates the picture of the 80-column screen, if the emulator publishes it.
+    fn update_vdc_picture(&mut self) {
+        let Some(frame) = &self.snap.vdc_frame else {
+            return;
+        };
+        if self.vdc_picture.is_empty() || self.vdc_version != self.snap.version {
+            let rgba: Vec<u8> = frame
+                .pixels
+                .iter()
+                .flat_map(|&i| {
+                    let [r, g, b] = c64_core::vdc::RGBI[usize::from(i & 15)];
+                    [r, g, b, 255]
+                })
+                .collect();
+            self.vdc_picture
+                .set(egui::ColorImage::from_rgba_unmultiplied(
+                    [frame.width, frame.height],
+                    &rgba,
+                ));
+            self.vdc_version = self.snap.version;
+        }
+    }
+
+    /// Size of the picture of the 80-column screen: pixels twice as high as
+    /// wide, as on the monitor.
+    fn vdc_size(&self) -> Option<egui::Vec2> {
+        let frame = self.snap.vdc_frame.as_ref()?;
+        Some(egui::vec2(frame.width as f32, 2.0 * frame.height as f32))
+    }
+
+    /// CRT effect shown from now on.
+    pub fn set_crt(&mut self, crt: crate::crt::Crt) {
+        self.crt = crt;
+    }
+
+    /// Picture of a screen, `size` large: a click gives it the PC keyboard,
+    /// whose keys are added to `keys`, and the PC mouse over it drives the
+    /// pointer devices. Returns its response.
+    fn screen_image(
+        &mut self,
+        ui: &mut Ui,
+        screen: ScreenId,
+        size: egui::Vec2,
+        keys: &mut Vec<crate::keymap::KeyCommand>,
+    ) -> egui::Response {
+        let (rect, r) = ui.allocate_exact_size(size, Sense::click());
+        let main = screen == ScreenId::Main;
+        let beam = main && self.show_beam;
+        // The beam is placed on the exact pixels: no effect on the full raster.
+        let crt = crate::crt::Crt {
+            enabled: self.crt.enabled && !beam,
+            ..self.crt
+        };
+        let picture = if main {
+            &mut self.screen_picture
+        } else {
+            &mut self.vdc_picture
+        };
+        picture.paint(ui.painter(), rect, &crt);
+        if r.clicked() || self.focus_screen.take_if(|s| *s == screen).is_some() {
+            r.request_focus();
+        }
+        let devices = self.plugged_devices();
+        if main
+            && devices.iter().any(|d| d.uses_pointer())
+            && let Some(pos) = r.hover_pos()
+        {
+            let buttons = ui.input(|i| [i.pointer.primary_down(), i.pointer.secondary_down()]);
+            let (width, height) = self.screen_size();
+            let picture = egui::vec2(width, height);
+            let pointer = crate::joystick::Pointer {
+                pos: (crt.picture_pos(rect, pos) * picture).to_pos2(),
+                size: picture,
+            };
+            self.pointer = Some((pointer, buttons));
+            // The C64 draws its own pointer.
+            if devices.contains(&crate::joystick::Device::Mouse) {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::None);
             }
-            self.screen_tex_key = Some(key);
+            if devices[0] == crate::joystick::Device::LightPen && !beam {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+            }
+        }
+        if beam {
+            draw_beam(
+                ui,
+                rect,
+                self.snap.timing.line_pixels(),
+                self.snap.raster_line,
+                self.snap.raster_cycle,
+            );
+        }
+        if r.has_focus() {
+            self.frame_captured = true;
+            self.last_screen = screen;
+            // Tab, arrows and Escape go to the C64, not to navigation.
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(
+                    r.id,
+                    egui::EventFilter {
+                        tab: true,
+                        horizontal_arrows: true,
+                        vertical_arrows: true,
+                        escape: true,
+                    },
+                )
+            });
+            let (events, modifiers) = ui.input(|i| (i.events.clone(), i.modifiers));
+            keys.extend(self.keys.update(&events, modifiers));
+        }
+        r
+    }
+
+    /// Frame around the screen that has the keyboard, in its panel.
+    fn outline_focused(ui: &Ui, r: &egui::Response) {
+        if r.has_focus() {
+            ui.painter().rect_stroke(
+                r.rect,
+                0.0,
+                (2.0, ui.visuals().warn_fg_color),
+                egui::StrokeKind::Outside,
+            );
         }
     }
 
@@ -1696,7 +1840,7 @@ impl EmuView {
     /// C64 screen (in a panel or a window): the frame keeps its proportions
     /// and sharp pixels, whatever the size. Returns a status message.
     pub fn screen_panel(&mut self, ui: &mut Ui) -> Option<(String, bool)> {
-        self.update_screen_texture(ui.ctx());
+        self.update_screen_picture();
         self.screen_body(ui)
     }
 
@@ -1816,11 +1960,9 @@ impl EmuView {
         let beam = self.show_beam;
         let (img_w, img_h) = self.screen_size();
         let mut message = None;
-        let mut captured = false;
         let mut key_cmds = Vec::new();
         let mut show_beam = self.show_beam;
         let (raster_line, raster_cycle) = (self.snap.raster_line, self.snap.raster_cycle);
-        let line_pixels = self.snap.timing.line_pixels();
         ui.horizontal_wrapped(|ui| {
             ui.label(
                 RichText::new(tr!("Frame {n}", n = self.snap.frame_count))
@@ -1954,77 +2096,24 @@ impl EmuView {
         let avail = area.size() - egui::vec2(0.0, hint_height);
         let scale = (avail.x / img_w).min(avail.y / img_h).max(0.1);
         let size = egui::vec2(img_w, img_h) * scale;
-        let devices = self.plugged_devices();
-        if let Some(tex) = &self.screen_tex {
-            let builder = egui::UiBuilder::new()
-                .max_rect(area)
-                .layout(egui::Layout::top_down(egui::Align::Center));
-            ui.scope_builder(builder, |ui| {
-                ui.set_min_size(area.size());
-                // Picture and hint centered together in the height.
-                ui.add_space(((avail.y - size.y) / 2.0).max(0.0));
-                let r = ui.add(
-                    egui::Image::new((tex.id(), size))
-                        .fit_to_exact_size(size)
-                        .sense(Sense::click()),
-                );
-                if r.clicked() {
-                    r.request_focus();
-                }
-                if devices.iter().any(|d| d.uses_pointer())
-                    && let Some(pos) = r.hover_pos()
-                {
-                    let buttons =
-                        ui.input(|i| [i.pointer.primary_down(), i.pointer.secondary_down()]);
-                    let pointer = crate::joystick::Pointer {
-                        pos: ((pos - r.rect.min) / scale).to_pos2(),
-                        size: egui::vec2(img_w, img_h),
-                    };
-                    self.pointer = Some((pointer, buttons));
-                    // The C64 draws its own pointer.
-                    if devices.contains(&crate::joystick::Device::Mouse) {
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::None);
-                    }
-                    if devices[0] == crate::joystick::Device::LightPen && !beam {
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
-                    }
-                }
-                if beam {
-                    draw_beam(ui, r.rect, line_pixels, raster_line, raster_cycle);
-                }
-                if r.has_focus() {
-                    captured = true;
-                    // Tab, arrows and Escape go to the C64, not to navigation.
-                    ui.memory_mut(|m| {
-                        m.set_focus_lock_filter(
-                            r.id,
-                            egui::EventFilter {
-                                tab: true,
-                                horizontal_arrows: true,
-                                vertical_arrows: true,
-                                escape: true,
-                            },
-                        )
-                    });
-                    let (events, modifiers) = ui.input(|i| (i.events.clone(), i.modifiers));
-                    key_cmds.extend(self.keys.update(&events, modifiers));
-                    ui.painter().rect_stroke(
-                        r.rect,
-                        0.0,
-                        (2.0, ui.visuals().warn_fg_color),
-                        egui::StrokeKind::Outside,
-                    );
-                }
-                if self.keyboard_captured {
-                    let color = ui.visuals().warn_fg_color;
-                    let size = egui::TextStyle::Small.resolve(ui.style()).size;
-                    let image = crate::icons::symbol_image_sized(ui, Symbol::Keyboard, color, size);
-                    ui.add(egui::WidgetAtom::new((image, hint)));
-                } else {
-                    ui.label(hint);
-                }
-            });
-        }
+        let builder = egui::UiBuilder::new()
+            .max_rect(area)
+            .layout(egui::Layout::top_down(egui::Align::Center));
+        ui.scope_builder(builder, |ui| {
+            ui.set_min_size(area.size());
+            // Picture and hint centered together in the height.
+            ui.add_space(((avail.y - size.y) / 2.0).max(0.0));
+            let r = self.screen_image(ui, ScreenId::Main, size, &mut key_cmds);
+            Self::outline_focused(ui, &r);
+            if self.keyboard_captured {
+                let color = ui.visuals().warn_fg_color;
+                let size = egui::TextStyle::Small.resolve(ui.style()).size;
+                let image = crate::icons::symbol_image_sized(ui, Symbol::Keyboard, color, size);
+                ui.add(egui::WidgetAtom::new((image, hint)));
+            } else {
+                ui.label(hint);
+            }
+        });
 
         self.show_beam = show_beam;
         if port != self.joystick.keys_port() {
@@ -2033,7 +2122,6 @@ impl EmuView {
             message = self.change_joystick(settings).or(message);
         }
         self.send_keys(key_cmds);
-        self.frame_captured |= captured;
         message
     }
 
@@ -2055,81 +2143,23 @@ impl EmuView {
     /// its picture, which takes the keyboard when clicked, as the C64 screen
     /// does.
     pub fn vdc_panel(&mut self, ui: &mut Ui) {
-        let Some(frame) = self.snap.vdc_frame.clone() else {
+        let Some(picture) = self.vdc_size() else {
             ui.label(tr!(
                 "The 80-column screen is shown while the emulation is running."
             ));
             return;
         };
-        let version = self.snap.version;
-        let image = || {
-            let rgba: Vec<u8> = frame
-                .pixels
-                .iter()
-                .flat_map(|&i| {
-                    let [r, g, b] = c64_core::vdc::RGBI[usize::from(i & 15)];
-                    [r, g, b, 255]
-                })
-                .collect();
-            egui::ColorImage::from_rgba_unmultiplied([frame.width, frame.height], &rgba)
-        };
-        match &mut self.vdc_tex {
-            Some((tex, seen)) if *seen != version => {
-                tex.set(image(), egui::TextureOptions::NEAREST);
-                *seen = version;
-            }
-            Some(_) => {}
-            None => {
-                let tex =
-                    ui.ctx()
-                        .load_texture("vdc-screen", image(), egui::TextureOptions::NEAREST);
-                self.vdc_tex = Some((tex, version));
-            }
-        }
-        let Some((tex, _)) = &self.vdc_tex else {
-            return;
-        };
-        // Pixels twice as high as wide, as on the monitor.
-        let (w, h) = (frame.width as f32, 2.0 * frame.height as f32);
+        self.update_vdc_picture();
         let hint_height =
             ui.text_style_height(&egui::TextStyle::Small) + ui.spacing().item_spacing.y;
         let avail = ui.available_size() - egui::vec2(0.0, hint_height);
-        let scale = (avail.x / w).min(avail.y / h).max(0.1);
-        let size = egui::vec2(w, h) * scale;
+        let scale = (avail / picture).min_elem().max(0.1);
+        let size = picture * scale;
         let mut key_cmds = Vec::new();
-        let mut captured = false;
         ui.vertical_centered(|ui| {
-            let r = ui.add(
-                egui::Image::new((tex.id(), size))
-                    .fit_to_exact_size(size)
-                    .sense(Sense::click()),
-            );
-            if r.clicked() {
-                r.request_focus();
-            }
-            if r.has_focus() {
-                captured = true;
-                ui.memory_mut(|m| {
-                    m.set_focus_lock_filter(
-                        r.id,
-                        egui::EventFilter {
-                            tab: true,
-                            horizontal_arrows: true,
-                            vertical_arrows: true,
-                            escape: true,
-                        },
-                    )
-                });
-                let (events, modifiers) = ui.input(|i| (i.events.clone(), i.modifiers));
-                key_cmds.extend(self.keys.update(&events, modifiers));
-                ui.painter().rect_stroke(
-                    r.rect,
-                    0.0,
-                    (2.0, ui.visuals().warn_fg_color),
-                    egui::StrokeKind::Outside,
-                );
-            }
-            let hint = if captured {
+            let r = self.screen_image(ui, ScreenId::Vdc, size, &mut key_cmds);
+            Self::outline_focused(ui, &r);
+            let hint = if r.has_focus() {
                 RichText::new(tr!(
                     "Keyboard connected to the {machine} — click outside the screen to \
                      release it",
@@ -2148,7 +2178,6 @@ impl EmuView {
             ui.label(hint);
         });
         self.send_keys(key_cmds);
-        self.frame_captured |= captured;
     }
 
     /// The SID oscilloscope only runs in the emulator while its voices are

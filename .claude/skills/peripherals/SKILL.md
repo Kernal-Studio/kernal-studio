@@ -291,7 +291,7 @@ Copy the datasette `Save the tape as...` / `TapeKey` path or the cartridge `Take
   entry in `config::write_joystick` (default values omitted from the file), `PAD_KEY_NAMES`/`KEY_NAMES` if it is
   an action, UI in `settings_ui.rs` (`joystick_keys`, `gamepad_controls`; `joystick_changed()` decides whether
   the settings window reports a change; applied through `EmuView::apply_joystick`) and in `joystick_panel`.
-- Mouse, paddles and autofire exist (decision 0016): `screen_body` records `EmuView::pointer` (C64 pixels, buttons) when a port uses the pointer, `update_joysticks` feeds `Mixer` and `PointerDevices`. New source: extend `Sources` + `Mixer::combine` (OR per port), collect it in
+- Mouse, paddles and autofire exist (decision 0016): `screen_image` records `EmuView::pointer` (C64 pixels, through `Crt::picture_pos` which undoes the curvature; buttons) when a port uses the pointer, `update_joysticks` feeds `Mixer` and `PointerDevices`. New source: extend `Sources` + `Mixer::combine` (OR per port), collect it in
   `EmuView::update_joysticks`; add a unit test like `sources_add_up_on_their_ports`. Potentiometers go through `Command::Pots(port, Option<[u8; 2]>)` to `Keyboard::set_pots`. Joystick bits go to `Keyboard::set_joystick`; the core is unchanged by new host sources.
 - Keyboard layout changes: `keymap.rs` `special` (non-text keys) / `held_char` / `KeyCapture::update`; update the
   table at the top of `keymap.rs` and README. Tests at the bottom of `keymap.rs` (events built with `key()`).

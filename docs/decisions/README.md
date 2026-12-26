@@ -32,6 +32,7 @@ a choice changes, its record is rewritten in the same change. A new subject gets
 - [0022. Commodore 16 and Plus/4](0022-c16-and-plus4.md)
 - [0023. 1551 parallel drive](0023-1551-drive.md)
 - [0024. Screen, beam position and video](0024-screen-and-video.md)
+- [0051. CRT effect and full screen of the emulated screen](0051-crt-effect-and-full-screen.md)
 
 ## Building programs
 

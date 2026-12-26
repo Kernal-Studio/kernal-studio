@@ -26,6 +26,7 @@ mod commands;
 mod compile;
 mod config;
 mod crash;
+mod crt;
 #[cfg(test)]
 mod cycle_tests;
 mod definition;

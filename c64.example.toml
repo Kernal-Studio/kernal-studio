@@ -80,6 +80,13 @@ vice_carts = "/path/to/test-resources/vice-carts"
 # muted = true
 # volume = 80
 
+# CRT effect of the emulated screens, in percent (File ▸ Settings ▸ Emulator ▸ Screen).
+# [crt]
+# enabled = true      # default: false
+# scanlines = 75      # darkness of the gaps between the lines
+# beam_width = 30     # thickness of the lines
+# curvature = 30      # 0: flat screen
+
 # Joysticks: input of each port and PC keys (egui names: ArrowUp, W,
 # ControlRight, Space…). Adjustable in the IDE (Joystick panel, File ▸ Settings).
 # [joystick]

@@ -178,6 +178,8 @@ pub struct IdeApp {
     default_video: c64_core::VideoStandard,
     /// Default SID model of `c64.toml` (decision 0010).
     default_sid: c64_core::sid::SidModel,
+    /// CRT effect of the emulated screens (`[crt]` of `c64.toml`, decision 0051).
+    crt: crate::crt::Crt,
     /// Colour theme of the code editor (`[editor_theme]` of `c64.toml`).
     editor_theme: Theme,
     /// Look applied to the egui visuals.
@@ -190,6 +192,7 @@ impl IdeApp {
         project_path: Option<PathBuf>,
         config_path: PathBuf,
     ) -> Self {
+        crate::crt::init(cc.wgpu_render_state.as_ref());
         let mut app = Self {
             project: None,
             tree: Vec::new(),
@@ -252,6 +255,7 @@ impl IdeApp {
             toolbar_hidden: Vec::new(),
             default_video: c64_core::VideoStandard::Pal,
             default_sid: Default::default(),
+            crt: Default::default(),
             editor_theme: crate::theme::default_theme(),
             applied_ui: None,
         };
@@ -261,6 +265,7 @@ impl IdeApp {
         app.toolbar_hidden = config::read_toolbar_hidden(app.emu.config_path());
         app.default_video = config::read_video(app.emu.config_path());
         app.default_sid = config::read_sid_model(app.emu.config_path());
+        app.crt = config::read_crt(app.emu.config_path());
         app.editor_theme = config::read_theme(app.emu.config_path());
         app.apply_ui_theme(&cc.egui_ctx);
         app.fonts = config::read_fonts(app.emu.config_path());
@@ -495,6 +500,7 @@ impl IdeApp {
         self.fonts = config::read_fonts(self.emu.config_path());
         self.toolbar_hidden = config::read_toolbar_hidden(self.emu.config_path());
         self.editor_theme = config::read_theme(self.emu.config_path());
+        self.crt = config::read_crt(self.emu.config_path());
         // KickAss and Java are read again at each build; the ROMs and the
         // editors' CHARGEN are reloaded here.
         self.load_chargen();
@@ -609,10 +615,25 @@ impl eframe::App for IdeApp {
             self.build_finished(done);
         }
 
-        self.panels(ui, now);
-
-        // Panels taken out into windows.
-        self.pane_windows(&ctx, now);
+        // The Settings show the CRT effect live.
+        self.emu
+            .set_crt(self.settings.preview_crt().unwrap_or(self.crt));
+        // A dialog or the search box needs the IDE; a window closed in full
+        // screen would open again that way.
+        let closing = ctx.input(|i| i.viewport().close_requested());
+        if closing || self.is_blocked() || self.finder.is_open() {
+            self.emu.leave_full_screen(&ctx);
+        }
+        self.emu.watch_full_screen(&ctx);
+        let full_screen = self.emu.is_full_screen();
+        if full_screen {
+            let keys = crate::menu::shortcut_text(&ctx, &shortcuts::SC_EMU_FULL_SCREEN);
+            self.emu.full_screen_ui(ui, &keys);
+        } else {
+            self.panels(ui, now);
+            // Panels taken out into windows.
+            self.pane_windows(&ctx, now);
+        }
         self.stop_if_screen_closed();
         if !self.layout.is_open(Pane::Joystick) {
             self.emu.hide_joystick_panel();
@@ -624,8 +645,10 @@ impl eframe::App for IdeApp {
         let drive_panels = [Pane::DriveCpu, Pane::DriveDisasm, Pane::DriveMemory];
         self.emu
             .set_drive_debug(drive_panels.iter().any(|&p| self.layout.is_open(p)));
-        self.emu
-            .set_vdc_screen(self.emu.is_c128() && self.layout.is_open(Pane::Screen80));
+        self.emu.set_vdc_screen(
+            self.emu.is_c128()
+                && (self.layout.is_open(Pane::Screen80) || self.emu.is_vdc_full_screen()),
+        );
         let snapshots = self
             .project
             .as_ref()
@@ -639,7 +662,9 @@ impl eframe::App for IdeApp {
         }
         let keyboard_free =
             !self.is_blocked() && !ctx.egui_wants_keyboard_input() && !self.emu.keyboard_captured();
-        self.calc.show(&ctx, keyboard_free);
+        if !full_screen {
+            self.calc.show(&ctx, keyboard_free);
+        }
         match self.about.show(&ctx) {
             None => {}
             Some(AboutEvent::Restart) => self.request(&ctx, Guarded::Restart),
