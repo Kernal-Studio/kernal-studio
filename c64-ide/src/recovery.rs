@@ -52,7 +52,17 @@ struct Entry {
 /// Folder of a running IDE, or of one that crashed, locked.
 struct Folder {
     path: PathBuf,
-    lock: File,
+    lock: Lock,
+}
+
+/// Released at once when dropped: closing the file is not enough while a program
+/// being started, such as Git, still has a copy of it.
+struct Lock(File);
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
 }
 
 impl Folder {
@@ -78,7 +88,10 @@ impl Folder {
             .truncate(false)
             .open(path.join(LOCK))?;
         lock.try_lock()?;
-        Ok(Self { path, lock })
+        Ok(Self {
+            path,
+            lock: Lock(lock),
+        })
     }
 
     fn index(path: &Path) -> Option<Index> {
