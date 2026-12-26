@@ -5,6 +5,8 @@ description: Map of everything plugged into the emulated machine and of the host
 
 # Peripherals: drive, tape, cartridge, images, keyboard, joystick, audio, video
 
+`app.rs` below stands for `IdeApp`: `c64-ide/src/app.rs` and its modules `c64-ide/src/app/*.rs` (which function is where: skill `ide-ui`).
+
 Paths are relative to the repository root (`c64-core/`, `c64-ide/`, `tests/`). Project rules (English only,
 `tr!` + French catalog, GUI under Xvfb `DISPLAY=:99`, decision records) are in `CLAUDE.md`; for catalog work use the
 `translate` skill, for VICE comparisons the `improve-emulation` skill, for the C128 and TED machines the `machines` skill.
@@ -269,7 +271,7 @@ Copy the datasette `Save the tape as...` / `TapeKey` path or the cartridge `Take
 3. If it needs a file dialog or message: `EmuAction::Xxx` in `emu_ui.rs`, a `pub fn xxx_dialog(&self)` on `EmuView`
    using `crate::centering::file_dialog()`, and a branch in the `for action in std::mem::take(&mut self.emu_actions)`
    loop in `app.rs` (set `self.status = Some(msg)` on error). Pure commands call `self.emu.send(..)` directly.
-4. Menu: `app.rs` `emulator_menu` (`m.item(Item::new(tr!("..")).enabled(..).hover(..))` inside `m.submenu(..)`). Toolbar: the matching group block in `app.rs` (`begin(ui)`, `button(..)`
+4. Menu: `app/menus.rs` `emulator_menu` (`m.item(Item::new(tr!("..")).enabled(..).hover(..))` inside `m.submenu(..)`). Toolbar: the matching group block in `app.rs` (`begin(ui)`, `button(..)`
    / `toggle(..)`) and, for a new group, `ToolbarGroup` in `toolbar.rs` (`ALL`, key, label, help) + an icon in
    `icons.rs`/assets (decisions 0044, 0041).
 5. `EmuView::send` marks `debug_requested` / `launch_requested` for commands that start execution: add the variant

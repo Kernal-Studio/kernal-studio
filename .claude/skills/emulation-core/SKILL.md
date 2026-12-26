@@ -5,6 +5,8 @@ description: Map of the Kernal Studio emulation core (crate c64-core - lib.rs, c
 
 # Emulation core and emulator thread
 
+`app.rs` below stands for `IdeApp`: `c64-ide/src/app.rs` and its modules `c64-ide/src/app/*.rs` (which function is where: skill `ide-ui`).
+
 Pure-Rust, no I/O, no graphics: ROMs and programs come in as bytes, state comes out as copyable
 structs. Opt-level 2 is forced for this crate even in debug (`[profile.dev.package.c64-core]` in the
 root `Cargo.toml`; the VIC-II draws 8 pixels per cycle). Keep that; do not add heavy `debug_assert`s
@@ -82,7 +84,7 @@ Copy what `Command::Warp(bool)` or `Command::DrivePower(bool)` do (simple), or `
 1. `emulator.rs`: add a variant to `enum Command` with a doc comment (payload must be `Send`).
 2. `Worker::handle`: add a `match` arm. Set `self.message = Some((tr!("..."), is_error))` for feedback. If it starts a program or restarts the machine, add it to the `matches!` lists at the top (first: `autostart` and rewind cleared; second: `idle = false`). If it must work only while paused, guard like `Poke` (`!self.running && !self.idle`). Mutating the machine while running is fine for settings (Mute, SidModel); do not edit RAM while running.
 3. State the UI needs back: add a field to `Snapshot`, fill it in `Snapshot::capture` (from `c64`) or in `Worker::publish` (from a `Worker` field), add the default to any other struct literal of `Snapshot` (grep `Snapshot {`: tests may build one). See recipe D.
-4. UI call: wrapper method on `EmuView` (`emu_ui.rs`, like `set_warp`/`set_muted`) calling `self.send(Command::X)`, and the widget in `app.rs` (`emulator_menu`, built with `Menu`/`Item` of `menu.rs`; toolbar via `toolbar.rs` groups, decision 0041; command palette `commands.rs`) using `self.emu.<wrapper>()`. If the command launches execution, add it to the two `matches!` in `EmuView::send` so the IDE switches to debug mode / shows the screen.
+4. UI call: wrapper method on `EmuView` (`emu_ui.rs`, like `set_warp`/`set_muted`) calling `self.send(Command::X)`, and the widget in `app/menus.rs` (`emulator_menu`, built with `Menu`/`Item` of `menu.rs`; toolbar via `toolbar.rs` groups, decision 0041; command palette `commands.rs`) using `self.emu.<wrapper>()`. If the command launches execution, add it to the two `matches!` in `EmuView::send` so the IDE switches to debug mode / shows the screen.
 5. Texts: `tr!` in both files, French entries in `c64-i18n/locales/fr/emulator.toml` (thread messages, emu_ui) or the area file of `app.rs`; run `cargo test -p c64-i18n`.
 6. Persisted setting (survives restart)? Add `read_x`/`write_x` in `config.rs` (copy `read_memory_zones`/`write_memory_zones`), read it in `EmuView::new`, send the command at startup, document the key in `c64.example.toml`. Mute, volume, SID and VIC-II models are kept this way (decision 0010).
 7. Test: `emulator.rs` `mod tests` pattern: `Emulator::start(Roms::default(), || {})`, `emu.send(...)`, `next(&emu, version)` helper waits for a newer publication, assert on `emu.snapshot()`.

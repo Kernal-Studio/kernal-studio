@@ -5,6 +5,8 @@ description: Map and recipes for the debugging features of Kernal Studio - crate
 
 # Debugger: c64-debug, debugger panels, stepping, BASIC debugging
 
+`app.rs` below stands for `IdeApp`: `c64-ide/src/app.rs` and its modules `c64-ide/src/app/*.rs` (which function is where: skill `ide-ui`).
+
 Domain boundaries: the CPU/VIC/SID/CIA cores are in `c64-core` (skill `improve-emulation` for
 accuracy work); documentation packs (`.ksdoc`, memory maps) are in `c64-docs` (skill
 `convert-documentation`); user-visible texts follow the `translate` skill. Panels/windows
@@ -169,7 +171,7 @@ then switches to the debug profile).
 **Breakpoints data flow.** IDE keeps lines (file, line) and addresses (`Breakpoints`). After each
 change (`dirty`), after each successful build (`set_debug` then `sync_breakpoints`, BEFORE launching)
 and when symbols change (`mark_dirty`, conditions are re-parsed because symbols are substituted at
-parse time), `app.rs::sync_breakpoints` sends `SetBreakpoints(break_map(symbols))`,
+parse time), `app/debug.rs::sync_breakpoints` sends `SetBreakpoints(break_map(symbols))`,
 `SetBasicBreakpoints(basic_break_map())`, `SetDriveBreakpoints` and `SetMemoryBreakpoints`. `break_map`: addresses + (line addresses if the build is NOT
 BASIC) + `.break` of the source; several conditions at one address are OR-ed (`add_break` /
 `Expr::or`, the smallest `from` applies); no condition or invalid condition = always stop (the error is shown in the list);
@@ -208,7 +210,7 @@ Copy `Pane::Stack` (simple, snapshot-only) or `Pane::Watches` (needs app state).
    `SVG_FILES`; create `assets/icons/<name>.svg` (white monochrome, see header of `icons.rs`).
 3. Content: a method on `EmuView` in `emu_ui.rs` (`pub fn xxx_section(&self, ui)`, reading
    `self.snap`) or on the app in `app.rs` (needs `self.bps`, `self.watches`...). Add the arm in
-   `app.rs::pane_body` (wrap in `scroll(ui, &mut |ui| ...)`).
+   `app/panes.rs::pane_body` (wrap in `scroll(ui, &mut |ui| ...)`).
 4. Anything that must be in the snapshot: see recipe 5.
 5. Add the pane to `default_profiles` only if it belongs to the "Debugging" profile (this changes
    defaults for everybody; otherwise users open it from the panel menu).
@@ -225,7 +227,7 @@ Machine language (`c64-debug/src/expr.rs`):
    `Parser::atom` in the `Token::Name` arm BEFORE the register/symbol lookup (copy the `w[` word case),
    evaluate in `eval`. Beware: names `A X Y C Z I D V N P SP PC W` are taken by registers/flags/`w[`.
 3. Unit tests in `expr.rs` (`mod tests`). Watches use the same parser (`watch.rs` only adds `,w` / `,n`).
-4. Help texts: the tooltip/hint in `app.rs::condition_field` (`ConditionLanguage::Machine`, a `tr!`
+4. Help texts: the tooltip/hint in `app/debug.rs::condition_field` (`ConditionLanguage::Machine`, a `tr!`
    listing the operators) and `watches_section` hint; update the French entries in
    `debug-toolchain.toml` (errors) / `ide-core.toml` (tooltips).
 5. BASIC language is separate: `c64-toolchain/src/basic/inspect.rs` (`LEVELS`, `Op`, `Node::value`,
@@ -343,7 +345,7 @@ Detailed step lists in [reference.md](reference.md): 6 annotate memory with docu
 - `Snapshot` is cloned at every publish: never put large or lazily-computed data in it without gating it
   behind a command (cf. `SidScope`). Remember that every `Command` ends with `publish()` in `handle`.
 - `Command::Poke` is silently ignored while running or idle; the UI must check first (`poke_target`) to tell the user.
-- Watches use their own `Registers` built by hand in `app.rs::watches_section` (not `emulator::registers`):
+- Watches use their own `Registers` built by hand in `app/debug.rs::watches_section` (not `emulator::registers`):
   keep both in sync if `Registers` gets a field.
 - The CPU panel (`cpu_section`) has no command buttons and no run state (only a JAM warning): run, stop, reset, steps and Load a program live in the toolbar, the Emulator menu and the shortcuts only.
 - Zones/tooltips never come from the IDE (decision 0031): do not hard-code addresses names in Rust.

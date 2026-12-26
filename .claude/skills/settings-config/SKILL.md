@@ -5,6 +5,8 @@ description: Configuration and project model of Kernal Studio - the global `c64.
 
 # Configuration, Settings window and project model
 
+`app.rs` below stands for `IdeApp`: `c64-ide/src/app.rs` and its modules `c64-ide/src/app/*.rs` (which function is where: skill `ide-ui`).
+
 All files are in `c64-ide/src/` unless stated. Read `CLAUDE.md` for the English-only/`tr!` rules and the
 `translate` skill for catalogs (this skill only says which catalog file to use).
 

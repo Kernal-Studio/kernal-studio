@@ -69,7 +69,7 @@ describes updates that skill in the same change.
 
 | Skill | Domain |
 |-------|--------|
-| `ide-ui` | Shell of the IDE: `app.rs`, menus, shortcuts, toolbar, panels and side bars, icons, themes, windows |
+| `ide-ui` | Shell of the IDE: `app.rs` and `app/`, menus, shortcuts, toolbar, panels and side bars, icons, themes, windows |
 | `settings-config` | `c64.toml`, Settings window, project `.c64/` folder, XDG paths |
 | `code-editor` | Text editor: highlighting, folding, find, indentation, hover help, git gutter, build output |
 | `emulation-core` | `c64-core` (CPU, memory, VIC-II, CIA, SID, snapshots) and the emulator thread |
