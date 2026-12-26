@@ -4902,10 +4902,7 @@ impl IdeApp {
         let output = scroll_area.show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                let (gutter, gutter_resp) = ui.allocate_exact_size(
-                    Vec2::new(gutter_width, ui.available_height()),
-                    Sense::click(),
-                );
+                let (_, gutter) = ui.allocate_space(Vec2::new(gutter_width, 0.0));
                 let output = egui::TextEdit::multiline(&mut doc.text)
                     .id(editor_id)
                     .font(font.clone())
@@ -4916,6 +4913,10 @@ impl IdeApp {
                     .frame(egui::Frame::NONE)
                     .layouter(&mut layouter)
                     .show(ui);
+                // As high as the text: the height available is only that of the
+                // view, and the lines below it would not answer to clicks.
+                let gutter = gutter.with_max_y(output.response.response.rect.bottom());
+                let gutter_resp = ui.interact(gutter, editor_id.with("gutter"), Sense::click());
                 let cursor_rect = |cursor| {
                     output
                         .galley
