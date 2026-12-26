@@ -42,6 +42,7 @@ impl IdeApp {
                 {
                     self.open_file(&main);
                 }
+                self.offer_recovery();
             }
             Err(e) => self.error(e),
         }

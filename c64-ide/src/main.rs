@@ -25,6 +25,7 @@ mod centering;
 mod commands;
 mod compile;
 mod config;
+mod crash;
 #[cfg(test)]
 mod cycle_tests;
 mod definition;
@@ -65,6 +66,7 @@ mod project_dir;
 mod project_joystick;
 mod project_search;
 mod project_settings_ui;
+mod recovery;
 mod rewind;
 mod rom_id;
 mod safe_write;
@@ -88,6 +90,7 @@ mod video;
 use std::path::PathBuf;
 
 fn main() -> eframe::Result<()> {
+    crash::install(config::crash_log());
     let mut project_path = None;
     let mut config_path = config::default_path();
     let mut chosen_config = None;

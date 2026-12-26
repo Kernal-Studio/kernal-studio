@@ -1189,6 +1189,16 @@ pub fn test_resources_dir() -> Option<PathBuf> {
     user_config_dir().map(|d| d.join("test-resources"))
 }
 
+/// Folder of the unsaved work, for after a crash (decision 0050).
+pub fn recovery_dir() -> Option<PathBuf> {
+    user_config_dir().map(|d| d.join("recovery"))
+}
+
+/// Log of the crashes.
+pub fn crash_log() -> Option<PathBuf> {
+    user_config_dir().map(|d| d.join("crash.log"))
+}
+
 /// Folder of the user's documentation packs. Packs generated in the Settings
 /// and imported ones go there.
 pub fn doc_dir() -> Option<PathBuf> {
