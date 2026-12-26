@@ -207,11 +207,13 @@ The exported files are renamed, moved and deleted with their picture or music.
 
 ### Bitmap pictures
 
-- 320 × 200 high-resolution pictures, two colours per 8 × 8 cell, with a choice of what happens
-  when a third colour is drawn in a cell.
+- 320 × 200 high-resolution pictures, two colours per 8 × 8 cell, or 160 × 200 multicolour ones,
+  three colours per cell and a common background, with a choice of what happens when a cell gets
+  too many colours. A picture can be converted from one mode to the other.
 - Pen of several sizes, line, rectangle, ellipse, fill, dithering, selection, mirror, zoom up to
   ×32, undo and redo.
-- Import from Art Studio, Doodle and PNG; export to Art Studio and PNG.
+- Import from Art Studio, Doodle, Koala Painter and PNG; export to Art Studio, Koala Painter and
+  PNG.
 
 ## Music editor
 
@@ -325,5 +327,4 @@ On macOS, Cmd replaces Ctrl, except in Ctrl+Space and Ctrl+Tab.
 - **C128**: no CP/M and no 1571 drive.
 - **Disk drive**: one only, as device 8.
 - **Cartridges**: Final Cartridge, Retro Replay and similar ones are not supported.
-- **Bitmap editor**: no multicolour pictures.
 - **Git**: no pull or merge.

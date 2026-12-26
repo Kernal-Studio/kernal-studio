@@ -70,7 +70,7 @@ a choice changes, its record is rewritten in the same change. A new subject gets
 ## Graphics and music
 
 - [0045. Sprite and font editors](0045-sprite-and-font-editors.md)
-- [0046. Hires bitmap editor](0046-bitmap-editor.md)
+- [0046. Bitmap editor](0046-bitmap-editor.md)
 - [0047. SID tracker](0047-music-editor.md)
 
 ## Documentation
