@@ -43,7 +43,11 @@ what; do not reread the whole manual nor look at every picture.
    `kernal-studio.github.io`) does not hold these pages: its workflow writes them from `docs` `master`,
    on each push, each night and on demand (`gh workflow run site.yml`). Never correct the pages in `site/content/*/docs/`:
    they are replaced at each export.
-7. Sources, `shots.lock.toml` and `dist/` go in one commit of `docs`.
+7. Sources, `shots.lock.toml` and `dist/` go in one commit of `docs`, on a branch: pull request to
+   `master`, merged with the release (skill `pull-request`, step 9).
+
+A picture `changed` for no reason (cursor that blinks, panel a few points higher, running drive) is
+taken again: if it changes each time, put the former one back (`git checkout`), the lock stays.
 
 On GitHub, the workflow `manual.yml` of the IDE warns on each pull request about what it makes out of
 date (`status --since REV`: from that commit, whatever was reviewed). `ci.yml` of `docs` builds the packs
