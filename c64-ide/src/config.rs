@@ -664,23 +664,7 @@ pub fn fields() -> impl Iterator<Item = &'static Field> {
 /// Reads the paths of `c64.toml` (empty strings for missing ones). A
 /// missing file gives empty values.
 pub fn read_fields(path: &Path) -> Result<Vec<String>, String> {
-    let doc = match std::fs::read_to_string(path) {
-        Ok(text) => text.parse::<toml_edit::DocumentMut>().map_err(|e| {
-            tr!(
-                "{path} is invalid: {error}",
-                path = path.display(),
-                error = e
-            )
-        })?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Default::default(),
-        Err(e) => {
-            return Err(tr!(
-                "Cannot read {path}: {error}",
-                path = path.display(),
-                error = e
-            ));
-        }
-    };
+    let doc = ConfigFile::open(path, "")?.doc;
     Ok(fields()
         .map(|f| {
             doc.get(f.section)
@@ -696,26 +680,8 @@ pub fn read_fields(path: &Path) -> Result<Vec<String>, String> {
 /// other keys). An empty value removes the key. The file is created if it
 /// does not exist.
 pub fn write_fields(path: &Path, values: &[String]) -> Result<(), String> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            "# Local configuration of Kernal Studio (not versioned). See c64.example.toml.\n".into()
-        }
-        Err(e) => {
-            return Err(tr!(
-                "Cannot read {path}: {error}",
-                path = path.display(),
-                error = e
-            ));
-        }
-    };
-    let mut doc = text.parse::<toml_edit::DocumentMut>().map_err(|e| {
-        tr!(
-            "{path} is invalid: {error}",
-            path = path.display(),
-            error = e
-        )
-    })?;
+    let mut file = ConfigFile::open(path, HEADER)?;
+    let doc = &mut file.doc;
     for (f, value) in fields().zip(values) {
         let value = value.trim();
         if value.is_empty() {
@@ -747,14 +713,7 @@ pub fn write_fields(path: &Path, values: &[String]) -> Result<(), String> {
             }
         }
     }
-    create_parent(path)?;
-    std::fs::write(path, doc.to_string()).map_err(|e| {
-        tr!(
-            "Cannot write {path}: {error}",
-            path = path.display(),
-            error = e
-        )
-    })
+    file.save()
 }
 
 /// Sets some paths of `c64.toml` (by index in [`fields`]), keeping the
@@ -1046,24 +1005,8 @@ fn write_key(
     key: &str,
     value: Option<toml_edit::Item>,
 ) -> Result<(), String> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => {
-            return Err(tr!(
-                "Cannot read {path}: {error}",
-                path = path.display(),
-                error = e
-            ));
-        }
-    };
-    let mut doc = text.parse::<toml_edit::DocumentMut>().map_err(|e| {
-        tr!(
-            "{path} is invalid: {error}",
-            path = path.display(),
-            error = e
-        )
-    })?;
+    let mut file = ConfigFile::open(path, "")?;
+    let doc = &mut file.doc;
     match value {
         None => {
             if let Some(t) = doc.get_mut(section).and_then(|t| t.as_table_like_mut()) {
@@ -1106,17 +1049,7 @@ fn write_key(
             table.insert(key, value);
         }
     }
-    if doc.to_string() == text {
-        return Ok(());
-    }
-    create_parent(path)?;
-    std::fs::write(path, doc.to_string()).map_err(|e| {
-        tr!(
-            "Cannot write {path}: {error}",
-            path = path.display(),
-            error = e
-        )
-    })
+    file.save()
 }
 
 /// Current editor theme (section `[editor_theme]` of `c64.toml`); the
@@ -1194,24 +1127,8 @@ pub fn write_look(path: &Path, look: &crate::theme::Look) -> Result<(), String> 
 /// Writes the current editor theme in its section of `c64.toml`, keeping
 /// the rest of the file.
 pub fn write_theme(path: &Path, theme: &crate::theme::Theme) -> Result<(), String> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => {
-            return Err(tr!(
-                "Cannot read {path}: {error}",
-                path = path.display(),
-                error = e
-            ));
-        }
-    };
-    let mut doc = text.parse::<toml_edit::DocumentMut>().map_err(|e| {
-        tr!(
-            "{path} is invalid: {error}",
-            path = path.display(),
-            error = e
-        )
-    })?;
+    let mut file = ConfigFile::open(path, "")?;
+    let doc = &mut file.doc;
     let section = crate::theme::SECTION;
     let table = doc
         .entry(section)
@@ -1225,17 +1142,7 @@ pub fn write_theme(path: &Path, theme: &crate::theme::Theme) -> Result<(), Strin
             )
         })?;
     theme.write_into(table);
-    if doc.to_string() == text {
-        return Ok(());
-    }
-    create_parent(path)?;
-    std::fs::write(path, doc.to_string()).map_err(|e| {
-        tr!(
-            "Cannot write {path}: {error}",
-            path = path.display(),
-            error = e
-        )
-    })
+    file.save()
 }
 
 /// Operating system, for the location of the files.
@@ -1333,24 +1240,8 @@ pub fn write_joystick(
     settings: &crate::joystick::JoystickSettings,
 ) -> Result<(), String> {
     use crate::joystick::{JoystickSettings, KEY_NAMES, PAD_KEY_NAMES};
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => {
-            return Err(tr!(
-                "Cannot read {path}: {error}",
-                path = path.display(),
-                error = e
-            ));
-        }
-    };
-    let mut doc = text.parse::<toml_edit::DocumentMut>().map_err(|e| {
-        tr!(
-            "{path} is invalid: {error}",
-            path = path.display(),
-            error = e
-        )
-    })?;
+    let mut file = ConfigFile::open(path, "")?;
+    let doc = &mut file.doc;
     let d = JoystickSettings::default();
     let mut entries: Vec<(&str, Option<toml_edit::Item>)> = Vec::new();
     for (name, input, default) in [
@@ -1428,17 +1319,7 @@ pub fn write_joystick(
     if table.is_empty() {
         doc.remove("joystick");
     }
-    if doc.to_string() == text {
-        return Ok(());
-    }
-    create_parent(path)?;
-    std::fs::write(path, doc.to_string()).map_err(|e| {
-        tr!(
-            "Cannot write {path}: {error}",
-            path = path.display(),
-            error = e
-        )
-    })
+    file.save()
 }
 
 /// Writes the joystick keys, gamepad controls and autofire rate, keeping the
@@ -1696,26 +1577,8 @@ fn edit_ide_table(
     path: &Path,
     edit: impl FnOnce(&mut dyn toml_edit::TableLike),
 ) -> Result<(), String> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            "# Local configuration of Kernal Studio (not versioned). See c64.example.toml.\n".into()
-        }
-        Err(e) => {
-            return Err(tr!(
-                "Cannot read {path}: {error}",
-                path = path.display(),
-                error = e
-            ));
-        }
-    };
-    let mut doc = text.parse::<toml_edit::DocumentMut>().map_err(|e| {
-        tr!(
-            "{path} is invalid: {error}",
-            path = path.display(),
-            error = e
-        )
-    })?;
+    let mut file = ConfigFile::open(path, HEADER)?;
+    let doc = &mut file.doc;
     let table = doc
         .entry("ide")
         .or_insert_with(toml_edit::table)
@@ -1728,14 +1591,7 @@ fn edit_ide_table(
             )
         })?;
     edit(table);
-    create_parent(path)?;
-    std::fs::write(path, doc.to_string()).map_err(|e| {
-        tr!(
-            "Cannot write {path}: {error}",
-            path = path.display(),
-            error = e
-        )
-    })
+    file.save()
 }
 
 /// Default location of `c64.toml` (without `--config`): the one of the
@@ -1775,6 +1631,59 @@ fn resolve_default_path(config_dir: Option<PathBuf>, exists: impl Fn(&Path) -> b
         user
     } else {
         local
+    }
+}
+
+/// First line of a file created by the IDE.
+const HEADER: &str =
+    "# Local configuration of Kernal Studio (not versioned). See c64.example.toml.\n";
+
+/// `c64.toml` being edited: the comments and the other keys are kept.
+struct ConfigFile<'a> {
+    path: &'a Path,
+    /// Content on the disk, empty if there is no file.
+    text: String,
+    doc: toml_edit::DocumentMut,
+}
+
+impl<'a> ConfigFile<'a> {
+    /// Reads the file; a missing one starts with `header`.
+    fn open(path: &'a Path, header: &str) -> Result<Self, String> {
+        let (text, start) = match std::fs::read_to_string(path) {
+            Ok(t) => (t.clone(), t),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), header.into()),
+            Err(e) => {
+                return Err(tr!(
+                    "Cannot read {path}: {error}",
+                    path = path.display(),
+                    error = e
+                ));
+            }
+        };
+        let doc = start.parse().map_err(|e: toml_edit::TomlError| {
+            tr!(
+                "{path} is invalid: {error}",
+                path = path.display(),
+                error = e
+            )
+        })?;
+        Ok(Self { path, text, doc })
+    }
+
+    /// Writes the file if it changed.
+    fn save(self) -> Result<(), String> {
+        let text = self.doc.to_string();
+        if text == self.text {
+            return Ok(());
+        }
+        create_parent(self.path)?;
+        crate::safe_write::write_atomic(self.path, text.as_bytes()).map_err(|e| {
+            tr!(
+                "Cannot write {path}: {error}",
+                path = self.path.display(),
+                error = e
+            )
+        })
     }
 }
 

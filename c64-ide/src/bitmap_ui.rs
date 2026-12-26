@@ -1273,7 +1273,9 @@ impl BitmapEditor {
         } else {
             Ok(self.bitmap.to_art_studio())
         };
-        match bytes.and_then(|b| std::fs::write(&target, b).map_err(|e| e.to_string())) {
+        match bytes
+            .and_then(|b| crate::safe_write::write_atomic(&target, &b).map_err(|e| e.to_string()))
+        {
             Ok(()) => EditorAction::Message(tr!("Exported {path}", path = target.display()), false),
             Err(e) => EditorAction::Message(
                 tr!("{path}: {error}", path = target.display(), error = e),

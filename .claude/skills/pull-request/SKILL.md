@@ -38,5 +38,9 @@ them: branch from `develop`, then a pull request to `develop`. Only `release/vX.
 7. **Merge**, when the user asks for it: `gh pr merge <n> --merge --delete-branch`. Always a merge commit,
    never a squash or a rebase: `packaging/release.py` finds what a release contains from them.
 
+8. **Mark the issues** the pull request closes, once merged:
+   `gh issue edit <n> --add-label "pending release"`. `gh issue list --label "pending release"` then
+   shows what is done and waits for the release; `gh issue list --search '-label:"pending release"'` what is left to do.
+
 The issue stays open until the release: GitHub closes issues when `master` is reached, and the
 release pull request repeats the `Closes #…` lines.

@@ -18,7 +18,7 @@ Data layer (no egui), `c64-ide/src/assets/`:
   `export_paths(path)` -> (`x.sprites.asm`,
   `x.sprites.bin`: full name + `.asm`/`.bin`), `write_generated_asm` (refuses to overwrite an `.asm`
   that does not start with a generated mark), `label_from(name)` (KickAss label prefix), `byte_lines`
-  (`.byte $xx,...`), private `parse_hex_bytes`, `hex`, `read_toml`, `write_toml`, and `write_file` (through `document::write_atomic`: temporary file, then rename; use it for every asset file and export).
+  (`.byte $xx,...`), private `parse_hex_bytes`, `hex`, `read_toml`, `write_toml`, and `write_file` (through `safe_write::write_atomic`; use it for every asset file and export).
   Declares `pub mod bitmap; font; music; pixels; shapes; sid_file; sprites;`.
 - `pixels.rs` (decision 0045): `CellRect` (`between`, `all`, `clamp`, `cells`), `Block` (w, h, sources row
   by row; `copy(rect, get)`, `get`, `placed(at, w, h)` = cells cut to a grid, `to_text`/`from_text` = system
@@ -247,7 +247,7 @@ Follow the four existing ones; touch, in order:
   the new file with `export_paths`-style naming (`with(".ext")` helper in `mod.rs`; add a sibling helper
   and keep the full file name), and return it from `export_paths` (or a sibling list used by `show_tree`
   in app.rs) so the Files panel folds it under the asset instead of listing it beside. Use `write_generated_asm` for text sources so hand-written files are not
-  overwritten; plain `fs::write` for binary files (as the `.bin`).
+  overwritten; `assets::write_file` for binary files (as the `.bin`).
 - If optional: add a persisted option next to `auto_export` (struct field, Saved struct with
   `#[serde(default = ...)]`, button beside `export_tools`, which is shared: change `export_tools` only if
   all editors get it). Update the "Exported {name}.asm and {name}.bin" message (French key too).

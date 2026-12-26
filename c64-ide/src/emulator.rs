@@ -1054,7 +1054,7 @@ impl Worker {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| cannot(&e))?;
         }
-        std::fs::write(path, data).map_err(|e| cannot(&e))?;
+        crate::safe_write::write_atomic(path, data).map_err(|e| cannot(&e))?;
         let width = self.c64.timing().frame_width;
         let palette: &[[u8; 3]] = if self.c64.mem.ted.is_some() {
             &*c64_core::ted::PALETTE
@@ -1724,7 +1724,7 @@ impl Worker {
         let Some(tape) = self.c64.mem.datasette.tape_mut() else {
             return (tr!("No tape in the datasette.").into(), true);
         };
-        match std::fs::write(path, tape.to_tap()) {
+        match crate::safe_write::write_atomic(path, &tape.to_tap()) {
             Ok(()) => {
                 tape.modified = false;
                 self.tape_name = path.file_name().map(|n| n.to_string_lossy().into_owned());
@@ -1815,7 +1815,7 @@ impl Worker {
         let Some(cart) = self.c64.mem.cartridge_mut() else {
             return (tr!("No cartridge plugged in.").into(), true);
         };
-        match std::fs::write(path, cart.to_crt()) {
+        match crate::safe_write::write_atomic(path, &cart.to_crt()) {
             Ok(()) => {
                 cart.modified = false;
                 self.cart_name = path.file_name().map(|n| n.to_string_lossy().into_owned());
@@ -1848,7 +1848,7 @@ impl Worker {
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("g64"));
         let bytes = if g64 { disk.to_g64() } else { disk.to_d64() };
-        match std::fs::write(path, bytes) {
+        match crate::safe_write::write_atomic(path, &bytes) {
             Ok(()) => {
                 disk.modified = false;
                 let name = path
@@ -2067,7 +2067,7 @@ impl Worker {
                 } else {
                     self.c64.save_state()
                 };
-                self.message = Some(match std::fs::write(&path, &data) {
+                self.message = Some(match crate::safe_write::write_atomic(&path, &data) {
                     Ok(()) if vice => (
                         tr!(
                             "VICE snapshot saved: {path}. The drives, the datasette and the \

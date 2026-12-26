@@ -520,7 +520,7 @@ impl Document {
                 error = e
             )
         };
-        write_atomic(&self.path, content.as_bytes()).map_err(err)?;
+        crate::safe_write::write_atomic(&self.path, content.as_bytes()).map_err(err)?;
         self.saved_text = self.text.clone();
         self.folds_moved = true;
         self.disk_stamp = stamp(&self.path);
@@ -556,20 +556,6 @@ impl Document {
         }
         (line, col)
     }
-}
-
-/// Writes a file through a temporary one next to it, renamed at the end: an
-/// interrupted write leaves the former content.
-pub fn write_atomic(path: &Path, content: &[u8]) -> std::io::Result<()> {
-    let tmp = path.with_extension(format!(
-        "{}.tmp~",
-        path.extension().and_then(|e| e.to_str()).unwrap_or("")
-    ));
-    let written = fs::write(&tmp, content).and_then(|()| fs::rename(&tmp, path));
-    if written.is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-    written
 }
 
 #[cfg(test)]

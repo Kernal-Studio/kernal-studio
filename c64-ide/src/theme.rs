@@ -798,7 +798,7 @@ pub fn save_user(themes_dir: &Path, theme: &Theme) -> Result<PathBuf, String> {
         name: name.to_owned(),
         ..theme.clone()
     };
-    std::fs::write(&path, theme.to_toml()).map_err(|e| {
+    crate::safe_write::write_atomic(&path, theme.to_toml().as_bytes()).map_err(|e| {
         tr!(
             "Cannot write {path}: {error}",
             path = path.display(),
