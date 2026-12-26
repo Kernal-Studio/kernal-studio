@@ -408,12 +408,12 @@ impl PushJob {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::project::tests::TempDir;
     use std::fs;
 
-    fn setup() -> Option<(TempDir, Repo)> {
+    pub(crate) fn setup() -> Option<(TempDir, Repo)> {
         let tmp = TempDir::new();
         let dir = tmp.0.clone();
         if git(&dir, &["--version"]).is_err() {
