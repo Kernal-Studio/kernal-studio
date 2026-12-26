@@ -82,6 +82,7 @@ mod theme;
 mod theme_ui;
 mod title_bar;
 mod toolbar;
+mod typed_keys;
 mod update;
 mod version;
 mod vic_ui;

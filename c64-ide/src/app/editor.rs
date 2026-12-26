@@ -621,11 +621,17 @@ impl IdeApp {
 /// aligned on the stops, kept indentation (see [`crate::indent`]). The
 /// handled keys are removed from the events before the `TextEdit` sees
 /// them, so the caller must keep the cursor in view: returns whether
-/// a key was handled.
+/// a key was handled. Those typed after something for the `TextEdit` are kept
+/// for the next frame (see [`crate::typed_keys`]).
 pub(super) fn indent_keys(ui: &Ui, id: egui::Id, text: &mut String) -> bool {
     use egui::text::{CCursor, CCursorRange};
+    let waiting_id = id.with("waiting-keys");
+    let waiting: Option<Vec<egui::Event>> = ui.data_mut(|d| d.remove_temp(waiting_id));
     if !ui.memory(|m| m.has_focus(id)) {
         return false;
+    }
+    if let Some(waiting) = waiting {
+        ui.input_mut(|input| drop(input.events.splice(0..0, waiting)));
     }
     let Some(mut state) = egui::text_edit::TextEditState::load(ui.ctx(), id) else {
         return false;
@@ -634,47 +640,27 @@ pub(super) fn indent_keys(ui: &Ui, id: egui::Id, text: &mut String) -> bool {
         return false;
     };
     let sorted = range.as_sorted_char_range();
-    let mut sel = (sorted.start.0, sorted.end.0);
+    let sel = (sorted.start.0, sorted.end.0);
     let width = crate::indent::tab_width();
-    let mut changed = false;
-    ui.input_mut(|input| {
-        input.events.retain(|event| {
-            let egui::Event::Key {
-                key,
-                pressed: true,
-                modifiers,
-                ..
-            } = event
-            else {
-                return true;
-            };
-            if modifiers.command || modifiers.ctrl || modifiers.alt {
-                return true;
-            }
-            match key {
-                Key::Tab if modifiers.shift => sel = crate::indent::untab(text, sel, width),
-                Key::Tab => sel = crate::indent::tab(text, sel, width),
-                Key::Enter => sel = crate::indent::newline(text, sel),
-                Key::Backspace if sel.0 == sel.1 && !modifiers.shift => {
-                    match crate::indent::backspace(text, sel.0, width) {
-                        Some(c) => sel = (c, c),
-                        None => return true,
-                    }
-                }
-                _ => return true,
-            }
-            changed = true;
-            false
-        });
+    let (later, sel) = ui.input_mut(|input| {
+        let events = std::mem::take(&mut input.events);
+        let sorted = crate::typed_keys::sort(events, text, sel, width);
+        input.events = sorted.now;
+        (sorted.later, sorted.selection)
     });
-    if changed {
-        state.cursor.set_char_range(Some(CCursorRange::two(
-            CCursor::new(sel.0),
-            CCursor::new(sel.1),
-        )));
-        state.store(ui.ctx(), id);
+    if !later.is_empty() {
+        ui.data_mut(|d| d.insert_temp(waiting_id, later));
+        ui.ctx().request_repaint();
     }
-    changed
+    let Some(sel) = sel else {
+        return false;
+    };
+    state.cursor.set_char_range(Some(CCursorRange::two(
+        CCursor::new(sel.0),
+        CCursor::new(sel.1),
+    )));
+    state.store(ui.ctx(), id);
+    true
 }
 
 /// Place on screen of a word of the editor (byte range in its text).
@@ -869,4 +855,146 @@ pub(super) fn char_to_byte(text: &str, chars: usize) -> usize {
     text.char_indices()
         .nth(chars)
         .map_or(text.len(), |(b, _)| b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, Modifiers};
+
+    /// An editor without a window, its cursor at the end of the text.
+    struct Typist {
+        ctx: egui::Context,
+        text: String,
+        time: f64,
+    }
+
+    impl Typist {
+        fn new(text: &str) -> Self {
+            use egui::text::{CCursor, CCursorRange};
+            let ctx = egui::Context::default();
+            let mut state = egui::text_edit::TextEditState::default();
+            let end = CCursor::new(text.chars().count());
+            state.cursor.set_char_range(Some(CCursorRange::one(end)));
+            state.store(&ctx, Self::id());
+            ctx.memory_mut(|m| m.request_focus(Self::id()));
+            let mut typist = Self {
+                ctx,
+                text: text.to_owned(),
+                time: 0.0,
+            };
+            typist.frame(vec![]);
+            typist
+        }
+
+        fn id() -> egui::Id {
+            egui::Id::unique("typist")
+        }
+
+        fn frame(&mut self, events: Vec<Event>) {
+            self.time += 0.01;
+            let input = egui::RawInput {
+                time: Some(self.time),
+                events,
+                ..Default::default()
+            };
+            let text = &mut self.text;
+            let mut output = self.ctx.run_ui(input, |ui| {
+                indent_keys(ui, Self::id(), text);
+                egui::TextEdit::multiline(text)
+                    .id(Self::id())
+                    .code_editor()
+                    .lock_focus(true)
+                    .show(ui);
+            });
+            output.textures_delta.clear();
+        }
+
+        /// All the events in one frame, then the frames asked for the keys that wait.
+        fn type_at_once(&mut self, events: &[Event]) -> &str {
+            self.frame(events.to_vec());
+            for _ in events {
+                self.frame(vec![]);
+            }
+            &self.text
+        }
+    }
+
+    fn key_with(key: Key, modifiers: Modifiers) -> Event {
+        Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    fn key(key: Key) -> Event {
+        key_with(key, Modifiers::NONE)
+    }
+
+    fn text(text: &str) -> Event {
+        Event::Text(text.into())
+    }
+
+    #[test]
+    fn events_of_one_frame_apply_in_the_order_typed() {
+        let k = || text("k");
+        let cases: [(&str, &[Event], &str); 9] = [
+            ("    wor", &[k(), key(Key::Enter)], "    work\n    "),
+            ("    wor", &[key(Key::Enter), k()], "    wor\n    k"),
+            ("    ", &[k(), key(Key::Backspace)], "    "),
+            ("    ", &[key(Key::Backspace), k()], "k"),
+            ("a", &[k(), key(Key::Tab)], "ak  "),
+            (
+                "a",
+                &[Event::Paste("b\n  c".into()), key(Key::Enter)],
+                "ab\n  c\n  ",
+            ),
+            ("ab", &[key(Key::ArrowLeft), key(Key::Enter), k()], "a\nkb"),
+            (
+                "a\nb",
+                &[key(Key::ArrowUp), k(), key(Key::Enter), text("x")],
+                "ak\nx\nb",
+            ),
+            ("  ab", &[Key::Backspace; 3].map(key), ""),
+        ];
+        for (before, events, after) in cases {
+            let mut typist = Typist::new(before);
+            assert_eq!(typist.type_at_once(events), after, "{before:?} {events:?}");
+        }
+    }
+
+    #[test]
+    fn a_key_that_waited_is_undone_and_redone() {
+        let mut typist = Typist::new("  a");
+        assert_eq!(
+            typist.type_at_once(&[text("k"), key(Key::Enter)]),
+            "  ak\n  "
+        );
+        // A pause: what follows is another step.
+        typist.time += 2.0;
+        typist.frame(vec![]);
+        assert_eq!(
+            typist.type_at_once(&[text("b"), key(Key::Enter)]),
+            "  ak\n  b\n  "
+        );
+        let undo = [key_with(Key::Z, Modifiers::COMMAND)];
+        assert_eq!(typist.type_at_once(&undo), "  ak\n  ");
+        assert_eq!(typist.type_at_once(&undo), "  a");
+        let redo = [key_with(Key::Y, Modifiers::COMMAND)];
+        assert_eq!(typist.type_at_once(&redo), "  ak\n  ");
+    }
+
+    #[test]
+    fn keys_that_wait_are_dropped_with_the_focus() {
+        let mut typist = Typist::new("a");
+        typist.frame(vec![text("k"), key(Key::Enter)]);
+        typist.ctx.memory_mut(|m| m.surrender_focus(Typist::id()));
+        typist.frame(vec![]);
+        typist.ctx.memory_mut(|m| m.request_focus(Typist::id()));
+        typist.frame(vec![]);
+        assert_eq!(typist.text, "ak");
+    }
 }
