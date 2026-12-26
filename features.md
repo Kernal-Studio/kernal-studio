@@ -326,5 +326,4 @@ On macOS, Cmd replaces Ctrl, except in Ctrl+Space and Ctrl+Tab.
 - **Disk drive**: one only, as device 8.
 - **Cartridges**: Final Cartridge, Retro Replay and similar ones are not supported.
 - **Bitmap editor**: no multicolour pictures.
-- **Code editor**: no automatic completion.
 - **Git**: no pull or merge.
