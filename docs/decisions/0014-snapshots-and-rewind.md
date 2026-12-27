@@ -60,10 +60,14 @@ slots, the rewind and the file dialogs. The list reads only the header of the fi
 How states map, found by writing both snapshots at the same instant (`vsf_pairs`, ignored test):
 
 - Clock: VICE's `clk` is our cycle count minus 1; its `raster_cycle` is our cycle in the line
-  plus 1, and at 0 it already counts the next line.
+  plus 1, and at 0 it already counts the next line; on the last line it keeps its number there and
+  sets `start_of_frame` instead.
 - VIC-II: on raster cycles 15-54 VICE has made the g access of the cycle, so VC and VMLI are one
   step ahead; at cycle 57 its RC (and VCBASE at the end of a row) is already updated.
   `cycle_flags` comes from tables written by x64sc.
+- Badlines: VICE's `allow_bad_lines` is true from line $30 (with DEN) to line $F7 only, in its own
+  count of lines, while our latch of DEN lasts until the end of the frame. Exported as it is, it made
+  VICE see badlines in the lower border.
 - CIA: a counting timer reads one less in VICE. The pipeline is in the `ciat_state` bits
   (COUNT2/COUNT3/COUNT, LOAD1/LOAD, ONESHOT, OUT). The TOD phase is given as cycles before the
   next tenth.
@@ -77,7 +81,9 @@ How states map, found by writing both snapshots at the same instant (`vsf_pairs`
 - A snapshot taken mid-frame then loaded into another machine gives, one second later, the same
   state byte for byte and the same picture.
 - A VICE snapshot loaded here, and one of ours loaded into VICE, run on for 300,000 instructions
-  in lockstep with VICE, PAL and NTSC, without a difference (`tests/tests/vsf.rs`).
+  in lockstep with VICE, PAL and NTSC, without a difference (`tests/tests/vsf.rs`). The same over
+  10,000 instructions for snapshots taken around lines $30 and $F7, in the lower border and at the
+  end of the frame.
 
 ## Not done
 
