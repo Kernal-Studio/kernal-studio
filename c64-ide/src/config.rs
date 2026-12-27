@@ -1242,7 +1242,12 @@ fn env_path(name: &str) -> Option<PathBuf> {
 ///   default);
 /// - Windows: `%APPDATA%\kernal-studio`;
 /// - macOS: `~/Library/Application Support/kernal-studio`.
+///
+/// None in the tests: they neither read nor write what belongs to the user.
 fn user_config_dir() -> Option<PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
     config_dir_from(System::CURRENT, env_path)
 }
 

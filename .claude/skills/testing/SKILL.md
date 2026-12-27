@@ -12,6 +12,7 @@ description: How Kernal Studio is tested, checked and packaged - unit tests, the
 | `#[cfg(test)]` modules in each crate | Unit tests, no external files. `c64-core/src/cpu/tests.rs`, `c64-toolchain/src/builtin/tests.rs` are separate files. |
 | `c64-i18n/tests/catalogs.rs` | Every `tr!`/`tr_noop!` text translated, no unused/duplicate key, same placeholders (see skill `translate`). |
 | `c64-ide/src/cycle_tests.rs` | End-to-end IDE scenarios without GUI: project → build → emulator thread → breakpoints, stepping (assembly, BASIC V2, BASIC 3.5, 1541), symbols, sprite/font/bitmap/music editors on screen, quick snapshot, both assemblers. Reads only the root `c64.toml` (not `$C64_CONFIG`). Skipped without KickAss and ROMs (Plus/4 and 1541 ROMs for their tests). |
+| `c64-ide/src/app/tests.rs` | The whole application without a window (decision 0054): tabs, session, files changed, renamed, moved, shortcuts, state of the menus, build, breakpoints. No ROM needed. |
 | `tests/` (crate `c64-tests`) | Integration tests needing ROMs/KickAss/VICE; helpers in `tests/src/lib.rs`. |
 | `tests/src/lib.rs` | `load_config()` (root `c64.toml` or `$C64_CONFIG`), `dormann_path()` (`$DORMANN_BIN` first), `boot_c64()`, `boot_c64_with_drive()`, `boot_c128()`, `boot_ted(machine)`, `boot_ted_with_drive(machine)`, `boot_ted_with_1551(machine)`, `ted_screen_lines()`, `run_until_ready()`, `screen_lines()`, `screen_codes()`, `kickass()`, `vic_program(ka, name)` (PRG content, built and read under a lock: use it in tests), `build_vic_program()`, `read_png_rgb()`, `frame_differences()`, `screen_codes_from_capture()`, `screen_text()`, `write_png()`. VICE test programs report on $D7FF: `Memory::debug_cart`. |
 | `tests/src/trace.rs`, `vice_monitor.rs` | Instruction-by-instruction comparison with VICE through its binary monitor. |
@@ -100,6 +101,31 @@ it is what people grep.
 Add a `#[test]` to `c64-ide/src/cycle_tests.rs` using its `config()` (returns `None` → skip)
 and `wait_stop()`; it drives `Project`, `Document`, the build and `emulator::Emulator` exactly
 as `app.rs` does, without a window.
+
+### Add a test of the interface
+Add a `#[test]` to `c64-ide/src/app/tests.rs`: `let mut ide = Ide::with_project(&tmp)` (or `Ide::empty`), then
+`ide.press(SC_SAVE)`, `ide.choose(menu, command)`, `ide.act(Action::…)`, `ide.edit(name, text)`,
+`ide.next_second()` (the files are watched every second), `ide.built()`, and assert on `ide.app`, `ide.tabs()`,
+`ide.read(name)`. Never `Action::Delete` (the user's trash) nor a command that opens a native file dialog.
+Then break the code on purpose to see the test fail.
+
+## Coverage
+
+By hand, not in the CI, without a minimum (decision 0054). Once: `rustup component add llvm-tools`,
+`cargo install cargo-llvm-cov cargo-nextest`.
+
+```bash
+cargo llvm-cov nextest -p c64-ide --no-fail-fast      # the interface: about 4 minutes, the build included
+cargo llvm-cov report --html                          # target/llvm-cov/html/index.html, line by line
+cargo llvm-cov nextest --workspace --no-fail-fast     # everything: 7 minutes without the ROMs, 20 with them and VICE
+```
+
+- With `nextest`, one process per test: with `cargo test`, the threads fight over the counters and the
+  emulator tests hardly move.
+- Without the ROMs: from a worktree, which has no `c64.toml`.
+- The measured code is slow: a few tests with a limit in real time fail (`recording_writes_*`,
+  `kernal_boot_reaches_ready`, some `cycle_tests`). Only `cargo test` says whether they pass. `report` still
+  gives the figures.
 
 ## GUI check (real interface)
 

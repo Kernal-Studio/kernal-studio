@@ -262,7 +262,13 @@ impl EmuView {
         // Like a real machine: with the KERNAL, it boots by itself.
         let emulator = Emulator::start(roms, move || repaint_ctx.request_repaint());
         let snap = emulator.snapshot();
-        let (audio, audio_error) = match crate::audio::Audio::open() {
+        // The tests make no sound.
+        let opened = if cfg!(test) {
+            Err(String::new())
+        } else {
+            crate::audio::Audio::open()
+        };
+        let (audio, audio_error) = match opened {
             Ok(a) => {
                 emulator.send(Command::Audio(Some(a.sink.clone())));
                 (Some(a), None)
