@@ -32,7 +32,5 @@ The IDE is under the MIT licence and its crates are linked into one program. `de
 licences accepted: permissive ones, and those of the fonts of egui. Anything else fails, GPL and LGPL
 included, until someone has looked at it.
 
-## Not done
-
-The packages contain the licence of OpenH264 and of the system libraries of the AppImage, not the
-notices of the Rust crates, which most of their licences ask to keep with the program.
+`cargo deny` only reads what a crate declares. `packaging/notices.py` looks for the texts themselves, which
+the packages contain (decision 0003).
