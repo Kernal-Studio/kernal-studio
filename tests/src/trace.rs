@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 
 use c64_core::{C64, Timing, VideoStandard};
 
-use crate::vice_monitor::{Monitor, Regs};
+use crate::vice_monitor::{MAX_STEPS, Monitor, Regs, launch};
 
 /// Registers of our emulator, in the VICE format.
 pub fn our_regs(c64: &C64) -> Regs {
@@ -116,6 +116,31 @@ pub fn differences(
 /// Most cycles our side waits for VICE in a catch-up.
 const MAX_CATCH_UP: i64 = 16;
 
+/// VICE one instruction at a time, run in groups (see
+/// [`Monitor::run_steps`]).
+struct Steps<'a> {
+    vice: &'a mut Monitor,
+    ready: VecDeque<Regs>,
+}
+
+impl Steps<'_> {
+    /// Registers after the next instruction. `left`: how many more are
+    /// certainly wanted, this one included; VICE never runs further.
+    fn next(&mut self, left: u64) -> Result<Regs, String> {
+        if self.ready.is_empty() {
+            self.ready = self.vice.run_steps(left.clamp(1, MAX_STEPS))?.into();
+        }
+        self.ready
+            .pop_front()
+            .ok_or_else(|| "VICE ran nothing".into())
+    }
+
+    /// The CPU of VICE jammed on the last instruction given.
+    fn jammed(&self) -> bool {
+        self.vice.jammed && self.ready.is_empty()
+    }
+}
+
 /// Address held by an interrupt vector, as seen by the CPU.
 fn vector(c64: &C64, addr: u16) -> u16 {
     u16::from_le_bytes([c64.peek(addr), c64.peek(addr.wrapping_add(1))])
@@ -145,7 +170,8 @@ pub struct Report {
 /// Runs `count` instructions on both sides from synchronized states, and
 /// stops at the first divergence. With `continue_after`, goes on by copying
 /// the VICE registers into ours after each divergence (to see a series of
-/// discrepancies).
+/// discrepancies). After a divergence VICE may be up to [`MAX_STEPS`]
+/// instructions further.
 ///
 /// An interrupt is a separate step on our side; if only one of the two sides
 /// has just entered a handler (PC = IRQ or NMI vector), the other one takes
@@ -162,7 +188,8 @@ pub fn compare(
     let vice_start = vice.registers()?;
     let our_start = our_regs(c64);
     let t = c64.timing();
-    let mut history: VecDeque<(String, String)> = VecDeque::new();
+    let mut history: VecDeque<(Regs, Regs)> = VecDeque::new();
+    let line = |r: &Regs, start: &Regs| format_regs(r, elapsed(start, r, t));
     let mut report = Report {
         instructions: 0,
         divergence: None,
@@ -172,32 +199,31 @@ pub fn compare(
         vice_trace: Vec::new(),
         our_trace: Vec::new(),
     };
-    let push =
-        |report: &mut Report, history: &mut VecDeque<(String, String)>, v: &Regs, o: &Regs| {
-            let lines = (
-                format_regs(v, elapsed(&vice_start, v, t)),
-                format_regs(o, elapsed(&our_start, o, t)),
-            );
-            if keep_traces {
-                report.vice_trace.push(lines.0.clone());
-                report.our_trace.push(lines.1.clone());
-            }
-            history.push_back(lines);
-            if history.len() > context + 1 {
-                history.pop_front();
-            }
-        };
+    let push = |report: &mut Report, history: &mut VecDeque<(Regs, Regs)>, v: &Regs, o: &Regs| {
+        if keep_traces {
+            report.vice_trace.push(line(v, &vice_start));
+            report.our_trace.push(line(o, &our_start));
+        }
+        history.push_back((*v, *o));
+        if history.len() > context + 1 {
+            history.pop_front();
+        }
+    };
     push(&mut report, &mut history, &vice_start, &our_start);
     // Cycles our side is ahead of VICE after catch-ups (VICE faster).
     let mut ahead = 0i64;
+    let mut steps = Steps {
+        vice,
+        ready: VecDeque::new(),
+    };
     for n in 0..count {
-        let mut v = vice.step()?;
+        let mut v = steps.next(count - n)?;
         c64.step();
         let mut o = our_regs(c64);
         if v.pc != o.pc {
             let handlers = [vector(c64, 0xfffe), vector(c64, 0xfffa)];
             if handlers.contains(&o.pc) && !handlers.contains(&v.pc) {
-                v = vice.step()?;
+                v = steps.next(count - n)?;
             } else if handlers.contains(&v.pc) && !handlers.contains(&o.pc) {
                 c64.step();
                 o = our_regs(c64);
@@ -227,7 +253,7 @@ pub fn compare(
             }
         }
         push(&mut report, &mut history, &v, &o);
-        if !diff.is_empty() || vice.jammed != c64.cpu.jammed {
+        if !diff.is_empty() || steps.jammed() != c64.cpu.jammed {
             let mut text = format!(
                 "Divergence after {} instructions: {}\n",
                 n + 1,
@@ -237,8 +263,9 @@ pub fn compare(
                     diff.join(", ")
                 }
             );
-            for (i, (vl, ol)) in history.iter().enumerate() {
+            for (i, (v, o)) in history.iter().enumerate() {
                 let mark = if i + 1 == history.len() { "≠" } else { " " };
+                let (vl, ol) = (line(v, &vice_start), line(o, &our_start));
                 text.push_str(&format!("{mark} VICE: {vl}\n{mark} ours: {ol}\n"));
             }
             report.divergences += 1;
@@ -288,16 +315,25 @@ pub struct Session {
     pub catch_up: bool,
 }
 
+/// A new file for the sound VICE has to write.
+fn throwaway_wav() -> Result<std::path::PathBuf, String> {
+    static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let dir = crate::workspace_root().join("target").join("traces");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    Ok(dir.join(format!("vice-sound-{}-{n}.wav", std::process::id())))
+}
+
 /// Several VICE start at once when tests run in parallel, and one sometimes
-/// closes the connection to its monitor: one more try.
-fn two_tries(start: impl Fn() -> Result<Session, String>) -> Result<Session, String> {
-    start().or_else(|e| {
-        if !e.contains("VICE") {
-            return Err(e);
+/// closes the connection to its monitor: up to two more tries.
+fn three_tries(start: impl Fn() -> Result<Session, String>) -> Result<Session, String> {
+    for _ in 0..2 {
+        match start() {
+            Err(e) if e.contains("VICE") => eprintln!("VICE did not start ({e}): one more try."),
+            result => return result,
         }
-        eprintln!("VICE did not start ({e}): second try.");
-        start()
-    })
+    }
+    start()
 }
 
 impl Session {
@@ -338,7 +374,7 @@ impl Session {
         new_vic: bool,
         sid: c64_core::sid::SidModel,
     ) -> Result<Self, String> {
-        two_tries(|| Self::start_machine_once(vice_bin, standard, new_vic, sid))
+        three_tries(|| Self::start_machine_once(vice_bin, standard, new_vic, sid))
     }
 
     fn start_machine_once(
@@ -351,16 +387,9 @@ impl Session {
         let (Some(k), Some(b), Some(c)) = (roms.kernal, roms.basic, roms.chargen) else {
             return Err("ROMs not configured in c64.toml".into());
         };
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|l| l.local_addr())
-            .map(|a| a.port())
-            .map_err(|e| format!("free TCP port: {e}"))?;
-        let addr = format!("127.0.0.1:{port}");
-        let wav_dir = crate::workspace_root().join("target").join("traces");
-        std::fs::create_dir_all(&wav_dir).map_err(|e| format!("{}: {e}", wav_dir.display()))?;
-        let wav = wav_dir.join(format!("vice-sound-{port}.wav"));
-        let child = std::process::Command::new(vice_bin)
-            .args(["-default", "-console", "-model"])
+        let wav = throwaway_wav()?;
+        let mut cmd = std::process::Command::new(vice_bin);
+        cmd.args(["-default", "-console", "-model"])
             .arg(match standard {
                 VideoStandard::Pal => "c64",
                 VideoStandard::Ntsc => "ntsc",
@@ -401,18 +430,10 @@ impl Session {
             .arg("-basic")
             .arg(&b)
             .arg("-chargen")
-            .arg(&c)
-            .args(["-binarymonitor", "-binarymonitoraddress"])
-            .arg(format!("ip4://{addr}"))
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map_err(|e| format!("starting {}: {e}", vice_bin.display()))?;
+            .arg(&c);
+        let (child, mut vice) = launch(&cmd)?;
         // `child` is killed by Drop even if what follows fails.
         let mut guard = ChildGuard(Some(child));
-        let mut vice = Monitor::connect(&addr, std::time::Duration::from_secs(20))?;
         // Same starting point: the first instruction after reset. The
         // machine resumes by itself after the reset.
         vice.break_at(0xfce2, true)?;
@@ -454,7 +475,7 @@ impl Session {
     /// reset to the same instruction with the same registers. RAM is not
     /// copied: the KERNAL sets up what it reads.
     pub fn start_c128(vice_bin: &std::path::Path) -> Result<Self, String> {
-        two_tries(|| Self::start_c128_once(vice_bin))
+        three_tries(|| Self::start_c128_once(vice_bin))
     }
 
     fn start_c128_once(vice_bin: &std::path::Path) -> Result<Self, String> {
@@ -468,16 +489,9 @@ impl Session {
             return Err("C128 ROMs not configured in c64.toml".into());
         };
         let x128 = vice_bin.with_file_name("x128");
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|l| l.local_addr())
-            .map(|a| a.port())
-            .map_err(|e| format!("free TCP port: {e}"))?;
-        let addr = format!("127.0.0.1:{port}");
-        let wav_dir = crate::workspace_root().join("target").join("traces");
-        std::fs::create_dir_all(&wav_dir).map_err(|e| format!("{}: {e}", wav_dir.display()))?;
-        let wav = wav_dir.join(format!("vice-sound-{port}.wav"));
-        let child = std::process::Command::new(&x128)
-            .args(["-default", "-console", "-pal"])
+        let wav = throwaway_wav()?;
+        let mut cmd = std::process::Command::new(&x128);
+        cmd.args(["-default", "-console", "-pal"])
             .args([
                 "-sound",
                 "-sidengine",
@@ -497,17 +511,10 @@ impl Session {
             .arg("-basichi")
             .arg(&hi)
             .arg("-chargen")
-            .arg(&c)
-            .args(["-binarymonitor", "-binarymonitoraddress"])
-            .arg(format!("ip4://{addr}"))
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map_err(|e| format!("starting {}: {e}", x128.display()))?;
+            .arg(&c);
+        let (child, mut vice) = launch(&cmd)?;
+        // `child` is killed by Drop even if what follows fails.
         let mut guard = ChildGuard(Some(child));
-        let mut vice = Monitor::connect(&addr, std::time::Duration::from_secs(20))?;
         vice.break_at(0xff3d, true)?;
         vice.reset(true)?;
         let pc = vice.wait_stop()?;
@@ -575,7 +582,9 @@ impl Session {
         drive_1551: bool,
         disk: Option<&std::path::Path>,
     ) -> Result<Self, String> {
-        two_tries(|| Self::start_ted_with_disk_once(vice_bin, machine, standard, drive_1551, disk))
+        three_tries(|| {
+            Self::start_ted_with_disk_once(vice_bin, machine, standard, drive_1551, disk)
+        })
     }
 
     fn start_ted_with_disk_once(
@@ -596,14 +605,7 @@ impl Session {
             return Err("C16 / Plus/4 ROMs not configured in c64.toml".into());
         };
         let xplus4 = vice_bin.with_file_name("xplus4");
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|l| l.local_addr())
-            .map(|a| a.port())
-            .map_err(|e| format!("free TCP port: {e}"))?;
-        let addr = format!("127.0.0.1:{port}");
-        let wav_dir = crate::workspace_root().join("target").join("traces");
-        std::fs::create_dir_all(&wav_dir).map_err(|e| format!("{}: {e}", wav_dir.display()))?;
-        let wav = wav_dir.join(format!("vice-sound-{port}.wav"));
+        let wav = throwaway_wav()?;
         let model = match (machine, standard) {
             (c64_core::Machine::C16, VideoStandard::Pal) => "c16pal",
             (c64_core::Machine::C16, VideoStandard::Ntsc) => "c16ntsc",
@@ -628,17 +630,9 @@ impl Session {
                 cmd.arg("-functionhi").arg(hi);
             }
         }
-        let child = cmd
-            .args(["-binarymonitor", "-binarymonitoraddress"])
-            .arg(format!("ip4://{addr}"))
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map_err(|e| format!("starting {}: {e}", xplus4.display()))?;
+        let (child, mut vice) = launch(&cmd)?;
+        // `child` is killed by Drop even if what follows fails.
         let mut guard = ChildGuard(Some(child));
-        let mut vice = Monitor::connect(&addr, std::time::Duration::from_secs(20))?;
         // Line 0 of the TED is line 55 of xplus4 on PAL (measured with
         // $FF1C/$FF1D).
         vice.line_shift = Some(match standard {
@@ -684,11 +678,9 @@ impl Session {
         })
     }
 
-    /// Runs both machines at full speed until READY. ($E5CD), copies the
-    /// VICE RAM, then puts the program in memory on both sides and the PC on
-    /// its entry point. Returns the boot time (modulo one frame) of VICE and
-    /// of ours, the load address and the entry point.
-    pub fn load_program(&mut self, prg: &[u8]) -> Result<(i64, i64, u16, u16), String> {
+    /// Runs both machines at full speed until READY. ($E5CD). Returns the
+    /// boot time (modulo one frame) of VICE and of ours.
+    pub fn run_to_ready(&mut self) -> Result<(i64, i64), String> {
         let idle = self.c64.mem.machine().rom().wait_key.0;
         self.vice.break_at(idle, true)?;
         self.vice.run_until_stop()?;
@@ -702,10 +694,17 @@ impl Session {
         }
         let o1 = our_regs(&self.c64);
         let t = self.c64.timing();
-        let times = (
+        Ok((
             elapsed(&self.vice_start, &v1, t),
             elapsed(&self.our_start, &o1, t),
-        );
+        ))
+    }
+
+    /// [`Session::run_to_ready`], then copies the VICE RAM, puts the program
+    /// in memory on both sides and the PC on its entry point. Returns the
+    /// boot times, the load address and the entry point.
+    pub fn load_program(&mut self, prg: &[u8]) -> Result<(i64, i64, u16, u16), String> {
+        let times = self.run_to_ready()?;
         let ram = self.vice.ram(0x0000, 0xffff)?;
         self.c64.mem.ram.copy_from_slice(&ram);
         let (load, _, entry) = self.c64.load_prg(prg)?;
