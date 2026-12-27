@@ -41,6 +41,15 @@
   winit reports it (not on X11). The IDE comes back as it was, full screen included.
 - On a C128, the screen shown is the last one that had the keyboard; the bar offers the other one.
 
+### Proportions of the picture
+
+- **Pixels have the shape they had on a television set**, in the panel as in full screen: on a C64,
+  0.94 wide for 1 high in PAL and 0.75 in NTSC (`Timing::pixel_aspect`, from the pixel clock). A
+  C64 PAL picture is then 1.32 wide for 1 high and fills a 4:3 monitor.
+- **Square pixels** remain in the full raster of "Show the beam position", a view of exact pixels,
+  and in PNG captures and videos, which keep the pixels of the machine. The 80 columns of the C128
+  keep pixels twice as high as wide.
+
 ## Not done
 
 Misaligned colors, phosphor mask and persistence. Scaling by whole
