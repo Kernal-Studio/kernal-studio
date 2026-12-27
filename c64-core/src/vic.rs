@@ -33,8 +33,8 @@ const GFX_READY_PIXEL: u16 = 4 + PIXEL_LAG - 8;
 const _: () = assert!(PIXEL_LAG >= 4 && PIXEL_LAG < 12);
 
 /// First and last line where a badline can occur.
-const BADLINE_FIRST: u16 = 0x30;
-const BADLINE_LAST: u16 = 0xf7;
+pub(crate) const BADLINE_FIRST: u16 = 0x30;
+pub(crate) const BADLINE_LAST: u16 = 0xf7;
 
 /// Cycle number from the documentation (1 to 63) to ours (0 to 62).
 pub const fn bauer(cycle: u8) -> u8 {
@@ -579,7 +579,7 @@ impl Vic {
         self.frame_count
     }
 
-    fn den(&self) -> bool {
+    pub(crate) fn den(&self) -> bool {
         self.regs[0x11] & 0x10 != 0
     }
 

@@ -18,6 +18,7 @@ use c64_i18n::tr;
 
 use crate::C64;
 use crate::VideoStandard;
+use crate::vic::{BADLINE_FIRST, BADLINE_LAST};
 
 const MAGIC: &[u8; 19] = b"VICE Snapshot File\x1a";
 const VERSION_MAGIC: &[u8; 13] = b"VICE Version\x1a";
@@ -486,21 +487,26 @@ impl C64 {
         let cpl = u32::from(t.cycles_per_line);
         let lines = u32::from(t.lines_per_frame);
         let raster_cycle = (u32::from(vic.cycle) + 1) % cpl;
-        // VICE moves to the next line one cycle after us, and to line 0 one
-        // cycle later still.
+        // On our last cycle of a line VICE already counts the next one; at
+        // the end of the frame it only notes that line 0 comes next.
         let line = u32::from(vic.raster_line);
-        let (raster_line, start_of_frame) = if vic.cycle == 0 && line == 0 {
-            (lines - 1, 1)
-        } else if raster_cycle == 0 && line + 1 < lines {
-            (line + 1, 0)
+        let start_of_frame = raster_cycle == 0 && line + 1 == lines;
+        let raster_line = if raster_cycle == 0 && !start_of_frame {
+            line + 1
         } else {
-            (line, 0)
+            line
         };
         let flags = match standard {
             VideoStandard::Pal => PAL_CYCLE_FLAGS[raster_cycle as usize],
             VideoStandard::Ntsc => NTSC_CYCLE_FLAGS[raster_cycle as usize],
         };
         let ysmooth = vic.regs[0x11] & 7;
+        // VICE forgets DEN after the last line that can be a badline, on its
+        // own line count; we keep it until the end of the frame.
+        let allow_bad_lines = (u32::from(BADLINE_FIRST)..=u32::from(BADLINE_LAST))
+            .contains(&raster_line)
+            && (vic.den_latched || raster_line == u32::from(BADLINE_FIRST) && vic.den());
+        let bad_line = allow_bad_lines && raster_line & 7 == u32::from(ysmooth);
         let mut m = Out::default();
         m.b(match standard {
             VideoStandard::Pal => MODEL_6569,
@@ -515,7 +521,7 @@ impl C64 {
         m.d(raster_cycle);
         m.d(flags);
         m.d(raster_line);
-        m.b(start_of_frame);
+        m.b(u8::from(start_of_frame));
         m.b(vic.irq_flags | if vic.irq() { 0x80 } else { 0 });
         m.d(u32::from(vic.raster_compare));
         m.b(u8::from(u32::from(vic.raster_compare) == raster_line));
@@ -529,13 +535,10 @@ impl C64 {
         m.d(0);
         m.zeros(520);
         m.d(u32::from(ysmooth));
-        m.b(u8::from(vic.den_latched));
+        m.b(u8::from(allow_bad_lines));
         m.b(vic.sprite_sprite);
         m.b(vic.sprite_background);
         m.b(0);
-        let bad_line = vic.den_latched
-            && (0x30..=0xf7).contains(&vic.raster_line)
-            && vic.raster_line as u8 & 7 == ysmooth;
         let g_ahead = u32::from(vic.display_state && G_AHEAD.contains(&raster_cycle));
         let (mut rc, mut vcbase, mut idle) = (vic.rc, vic.vcbase, !vic.display_state);
         if raster_cycle == RC_AHEAD && vic.display_state {
@@ -891,10 +894,10 @@ impl C64 {
         vic.raster_compare = r.d()? as u16 & 0x1ff;
         r.b()?;
         vic.cycle = ((raster_cycle + cpl - 1) % cpl) as u8;
-        let lines = u32::from(t.lines_per_frame);
         vic.raster_line = if start_of_frame != 0 && raster_cycle == 1 {
+            // Never written by VICE, but by Kernal Studio up to 0.3.
             0
-        } else if raster_cycle == 0 && raster_line > 0 && raster_line < lines - 1 {
+        } else if raster_cycle == 0 && start_of_frame == 0 && raster_line > 0 {
             raster_line as u16 - 1
         } else {
             raster_line as u16
@@ -1065,6 +1068,78 @@ mod tests {
         assert_eq!(size("SIDEXTENDED"), 133);
         assert_eq!(size("VIC-II"), 123_415);
         assert_eq!(size("DRIVE8"), 145);
+    }
+
+    /// `allow_bad_lines` and `bad_line` as x64sc writes them at the same
+    /// instants (YSCROLL 3): it counts the next line from our last cycle.
+    #[test]
+    fn badlines_are_allowed_on_the_lines_of_vice() {
+        for standard in [VideoStandard::Pal, VideoStandard::Ntsc] {
+            let mut c = C64::new();
+            c.set_video_standard(standard);
+            c.mem.vic.write(0x11, 0x1b);
+            let t = c.timing();
+            let last = t.cycles_per_line - 1;
+            for (line, cycle, expected) in [
+                (0x2f, last - 1, (0, 0)),
+                (0x2f, last, (1, 0)),
+                (0x30, 0, (1, 0)),
+                (0x32, last - 1, (1, 0)),
+                (0x32, last, (1, 1)),
+                (0x33, last - 1, (1, 1)),
+                (0x33, last, (1, 0)),
+                (0xf7, last - 1, (1, 0)),
+                (0xf7, last, (0, 0)),
+                (0xf8, 0, (0, 0)),
+                (0xfb, 20, (0, 0)),
+                (t.lines_per_frame - 1, last, (0, 0)),
+            ] {
+                while c.mem.beam() != (line, cycle) {
+                    c.mem.idle_cycles(1);
+                }
+                let vic = c.vic_vsf();
+                assert_eq!(
+                    (vic[693], vic[717]),
+                    expected,
+                    "{standard:?}, line {line}, cycle {cycle}"
+                );
+            }
+        }
+    }
+
+    /// Raster line and `start_of_frame` as x64sc writes them at the end of
+    /// the frame; read back, they give our position.
+    #[test]
+    fn beam_position_at_the_end_of_the_frame() {
+        for standard in [VideoStandard::Pal, VideoStandard::Ntsc] {
+            let mut c = C64::new();
+            c.set_video_standard(standard);
+            let t = c.timing();
+            let (last_line, last) = (t.lines_per_frame - 1, t.cycles_per_line - 1);
+            for (line, cycle, expected) in [
+                (last_line - 1, last - 1, (last_line - 1, 0)),
+                (last_line - 1, last, (last_line, 0)),
+                (last_line, 0, (last_line, 0)),
+                (last_line, last - 1, (last_line, 0)),
+                (last_line, last, (last_line, 1)),
+                (0, 0, (0, 0)),
+                (0, 1, (0, 0)),
+                (0, last, (1, 0)),
+            ] {
+                while c.mem.beam() != (line, cycle) {
+                    c.mem.idle_cycles(1);
+                }
+                let vic = c.vic_vsf();
+                let written = (u16::from_le_bytes([vic[73], vic[74]]), vic[77]);
+                assert_eq!(
+                    written, expected,
+                    "{standard:?}, line {line}, cycle {cycle}"
+                );
+                let mut b = C64::new();
+                b.load_vsf(&c.save_vsf()).unwrap();
+                assert_eq!(b.mem.beam(), (line, cycle), "{standard:?}");
+            }
+        }
     }
 
     #[test]
