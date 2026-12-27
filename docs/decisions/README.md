@@ -9,6 +9,7 @@ a choice changes, its record is rewritten in the same change. A new subject gets
 - [0002. English project, translated interface](0002-english-and-translations.md)
 - [0003. Linux, Windows and macOS](0003-platforms-and-packages.md)
 - [0004. Version numbers, About window and releases](0004-versions-and-releases.md)
+- [0053. Watching the dependencies](0053-dependencies.md)
 - [0005. Settings and `c64.toml`](0005-settings.md)
 - [0006. Projects and the `.c64/` folder](0006-projects.md)
 

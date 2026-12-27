@@ -1,0 +1,41 @@
+# Checks the crates of Cargo.lock against deny.toml (decision 0053): known vulnerabilities and
+# withdrawn versions (RustSec), licences, where they come from. When the dependencies change,
+# and once a week: a vulnerability can be found in a crate that has not changed.
+name: Dependencies
+
+on:
+  pull_request:
+    branches: [develop, master]
+    paths:
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - deny.toml
+      - .github/workflows/dependencies.yml
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependencies-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Empty: what the pull request, or the branch the run was started on, contains. Every
+        # week, the published version and the next one.
+        ref: ${{ fromJSON(github.event_name == 'schedule' && '["master", "develop"]' || '[""]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --all-features --locked

@@ -655,3 +655,21 @@ pub fn error_disk() -> Vec<u8> {
     d64.extend(errors);
     d64
 }
+
+/// Runs `check` on every item, four at a time: enough to shorten a list of
+/// programs without starting as many VICE as there are programs. A failure
+/// fails the test once the other items are done.
+pub fn four_at_a_time<T: Sync>(items: &[T], check: impl Fn(&T) + Sync) {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while let Some(item) =
+                    items.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                {
+                    check(item);
+                }
+            });
+        }
+    });
+}
