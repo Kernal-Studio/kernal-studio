@@ -14,8 +14,9 @@ them: branch from `develop`, then a pull request to `develop`. Only `release/vX.
 1. **Hooks**, once per clone: `git config core.hooksPath .githooks`. `pre-commit` refuses commits
    on `master` and `develop`; `pre-push` refuses to push them or a `v*` tag, and unformatted code.
    Never go around them with `--no-verify`.
-2. **Issue**, for a bug or a feature: `gh issue create`. In English, without personal data. A small
-   correction needs none.
+2. **Issue**, for every change, even a small one: `gh issue create`. In English, without personal data. If
+   the change has an impact (behaviour, format, tools, way of working), its decision goes in
+   `docs/decisions/` in the same pull request: the record of the subject rewritten, or a new one.
 3. **Branch** `<type>/<issue>-<name>` (`feat/12-second-drive`, `fix/15-sid-filter`, `docs/…`, `ci/…`):
    `git fetch origin && git switch -c fix/15-sid-filter origin/develop`. `release/` is reserved. If the
    user has changes in progress, do not carry them along: `git worktree add` in another folder.

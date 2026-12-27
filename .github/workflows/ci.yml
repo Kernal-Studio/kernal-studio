@@ -59,7 +59,8 @@ jobs:
           rustup default stable
           rustup component add clippy rustfmt
       # A pull request reads the caches of its base branch, not those of the others: only
-      # develop saves, or each pull request would fill the 10 GB of the repository.
+      # develop saves, or each pull request would fill the 10 GB of the repository
+      # (decision 0055).
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/develop' }}

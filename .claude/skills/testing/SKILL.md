@@ -190,4 +190,4 @@ $S stop                           # kills IDE + Xvfb, fails if ~/.config/kernal-
   (`*.prg`, `*.bin`, `*.rom` are git-ignored for this reason).
 - Artifacts of tests go to `target/<something>/` (`vic-tests`, `vice-frames`, `vice-audio`, `traces`, `crt-screens`, `disk-screens`, `c128-screens`…),
   never into the source tree.
-- Related decisions: 0012 (comparison with VICE, downloading the test files), 0024 (beam position, used by the traces).
+- Related decisions: 0055 (CI and its cache), 0012 (comparison with VICE, downloading the test files), 0024 (beam position, used by the traces).
