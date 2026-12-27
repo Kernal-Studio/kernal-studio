@@ -16,6 +16,8 @@ mod recovery;
 mod search;
 mod shortcuts;
 mod tabs;
+#[cfg(test)]
+mod tests;
 mod toolbar;
 mod tree;
 mod view_state;

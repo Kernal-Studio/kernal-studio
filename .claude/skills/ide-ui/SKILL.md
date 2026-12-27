@@ -217,7 +217,7 @@ Tabs: `tabs_bar` of an area (list, `tab_widget` draws a tab with Git state icon 
 
 ## Verify
 - `cargo build -p c64-ide` (needs no ROMs); `cargo clippy --workspace --all-targets`; `cargo fmt --all`.
-- Unit tests of this domain: `cargo test -p c64-ide layout`, `... icons`, `... theme`, `... centering`, `... toolbar`, `... config` (layout/toolbar/theme persistence). None need ROMs or KickAss. `app.rs` has no tests: check by running.
+- Unit tests of this domain: `cargo test -p c64-ide layout`, `... icons`, `... theme`, `... centering`, `... toolbar`, `... config` (layout/toolbar/theme persistence). None need ROMs or KickAss. `app.rs` and `app/`: `cargo test -p c64-ide app::tests` runs the application without a window (skill `testing`, "Add a test of the interface"); a new shortcut, tab or file behaviour gets one there.
 - Translations: `cargo test -p c64-i18n` (missing/unused/duplicate/placeholder entries; names the file to fix).
 - GUI check: `DISPLAY=:99` Xvfb, `cargo run -p c64-ide -- --config /tmp/x/c64.toml <project>` with `XDG_CONFIG_HOME=/tmp/x`; screenshot with `import`/`xdotool`. Emulator-running states (stepping buttons) need ROMs in the temp c64.toml.
 

@@ -12,6 +12,7 @@ a choice changes, its record is rewritten in the same change. A new subject gets
 - [0053. Watching the dependencies](0053-dependencies.md)
 - [0005. Settings and `c64.toml`](0005-settings.md)
 - [0006. Projects and the `.c64/` folder](0006-projects.md)
+- [0054. Tests of the interface and coverage](0054-tests-of-the-interface.md)
 
 ## Emulation
 
