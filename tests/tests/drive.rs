@@ -263,14 +263,16 @@ fn vice_drive_programs() {
         "skew/skew.d64",
         "rpm/rpm.g64",
     ];
-    let mut failed = Vec::new();
-    for image in images {
-        match run_disk_program(&dir.join(image), 60) {
-            None => return,
-            Some(Some(0)) => {}
-            Some(result) => failed.push(format!("{image}: {result:?}")),
+    let failed = std::sync::Mutex::new(Vec::new());
+    c64_tests::four_at_a_time(&images, |image| {
+        // None: no ROMs, skipped.
+        if let Some(result) = run_disk_program(&dir.join(image), 60)
+            && result != Some(0)
+        {
+            failed.lock().unwrap().push(format!("{image}: {result:?}"));
         }
-    }
+    });
+    let failed = failed.into_inner().unwrap();
     assert!(failed.is_empty(), "failed: {failed:?}");
 }
 

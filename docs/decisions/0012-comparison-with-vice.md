@@ -28,6 +28,12 @@ The method to find and fix a difference is in the `improve-emulation` skill.
 - **Synchronisation**: hardware reset of VICE and stop at $FCE2; our machine receives VICE's RAM
   and registers. In program mode, both machines run to `READY.`, then the program is copied on
   both sides and the PC set to its entry point.
+- **Steps**: stopping VICE after each instruction is what takes the time (about 60 µs, in VICE
+  itself). A trace checkpoint that does not stop makes its text monitor (`-nativemonitor`) print
+  the registers before each instruction instead, and VICE runs up to 10,000 instructions at once
+  (`Monitor::run_steps`). `printed_steps_are_the_steps_of_vice` checks that they are the same
+  registers as with real stops. `stdbuf -oL` (coreutils) makes VICE give each line at once.
+- Lists of programs are compared four at a time (`four_at_a_time`), each in its own VICE.
 - VICE gives no cycle counter: the time elapsed is measured by the beam position, modulo one
   frame. It does not report bus accesses one by one: their duration is checked through that
   time, their effect through the RAM and the registers.
