@@ -16,6 +16,17 @@ last complete picture is shown.
 The normal screen and the full frame have different proportions: each has its own window, hence
 its own size.
 
+### Colors of the C64
+
+The 16 colors are those of **Colodore** (Philip Timmermann), computed from the signals of the
+VIC-II, for the screen, the editors, screenshots and videos alike. The window of x64sc 3.9, with its
+default settings, is at a mean distance of 15 in RGB, partly since it darkens one line in two; its own
+colors depend on settings (brightness, saturation…) that the IDE does not have.
+
+The simplified table found in many tools (light blue `#0088FF`, blue `#0000AA`) is at 52. A picture
+made of exactly its colors is recognized when imported (`from_simple_palette`): the nearest color
+would turn its cyan into white. The palette of the TED is in decision 0022.
+
 ### Video
 
 - **Frames are captured in the emulator thread**: the interface only sees a snapshot at about 60
