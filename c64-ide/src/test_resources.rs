@@ -1,5 +1,5 @@
 //! Download of the files used by the tests of the emulator (Dormann test,
-//! VICE screenshots, VICE's 1541 and cartridge test programs), from <https://github.com/Kernal-Studio/test-resources>.
+//! VICE screenshots, VICE's 1541 and cartridge test programs, Open ROMs), from <https://github.com/Kernal-Studio/test-resources>.
 //!
 //! The commit and the SHA-256 of every file are fixed here: what is installed
 //! cannot change without a new version of the IDE. Nothing is written until
@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 /// Page of the repository, for the user.
 pub const REPOSITORY: &str = "https://github.com/Kernal-Studio/test-resources";
 /// Commit of the repository that matches [`MANIFEST`].
-const COMMIT: &str = "e7b7b74c1cc346ee2d1d3c04ccd53eb71cd60573";
+const COMMIT: &str = "b4bf4baf2f4c3c1d69296e0f4c85c5bab782a85b";
 /// `SHA256SUMS` of the repository at [`COMMIT`].
 const MANIFEST: &str = include_str!("assets/test-resources.sha256");
 

@@ -3,6 +3,8 @@
 //! Paths to external files (ROMs, Dormann binary) come from `c64.toml` at the
 //! workspace root, or from environment variables.
 
+pub mod open_roms;
+pub mod programs;
 pub mod trace;
 pub mod vice_monitor;
 
@@ -85,11 +87,13 @@ pub fn load_config() -> Config {
     }
 }
 
-/// Path to the Dormann binary: `DORMANN_BIN` variable, otherwise `c64.toml`.
+/// Path to the Dormann binary: `DORMANN_BIN` variable, otherwise `c64.toml`,
+/// otherwise the test resources (see [`open_roms::resources`]).
 pub fn dormann_path() -> Option<PathBuf> {
     std::env::var_os("DORMANN_BIN")
         .map(PathBuf::from)
         .or_else(|| load_config().tests.dormann)
+        .or_else(|| Some(open_roms::resources()?.join("dormann/6502_functional_test.bin")))
 }
 
 /// C64 with the ROMs from `c64.toml`, after reset. `None` if not configured.
