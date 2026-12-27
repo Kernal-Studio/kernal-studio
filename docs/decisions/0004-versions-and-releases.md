@@ -78,6 +78,9 @@ offers to restart, with the usual question about unsaved files.
    comes from the labels of the pull requests merged since the last release: `enhancement` raises
    MINOR, anything else PATCH. It writes the version in `Cargo.toml` and `Cargo.lock`, and the
    `<release>` line of `packaging/linux/kernal-studio.metainfo.xml`.
+   Before the branch is pushed, **every test runs on this machine**, on the exact content of the
+   release: a test that fails or is skipped stops everything. The CI cannot do it: it has no
+   Commodore ROMs, Kick Assembler or VICE, and they must not be put there.
 2. Once merged, `.github/workflows/release.yml` builds the three packages, and only when all are
    built makes the tag and publishes the release: a failed build leaves nothing behind. The
    packages are told their tag by `KERNAL_STUDIO_TAG`, since it does not exist yet.

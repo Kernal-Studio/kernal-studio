@@ -149,7 +149,8 @@ $S stop                           # kills IDE + Xvfb, fails if ~/.config/kernal-
 
 ## Pitfalls
 
-- A green run can hide skipped tests: always grep `SKIPPED`.
+- A green run can hide skipped tests: always grep `SKIPPED`. `python3 packaging/release.py test <commit>` runs
+  everything in a temporary worktree and fails on a skipped test; `prepare` does it before each release.
 - Never copy user programs, ROMs or captures of copyrighted programs into the repository
   (`*.prg`, `*.bin`, `*.rom` are git-ignored for this reason).
 - Artifacts of tests go to `target/<something>/` (`vic-tests`, `vice-frames`, `vice-audio`, `traces`, `crt-screens`, `disk-screens`, `c128-screens`…),

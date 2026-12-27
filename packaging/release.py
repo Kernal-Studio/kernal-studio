@@ -4,11 +4,12 @@
   release.py version               the version in Cargo.toml
   release.py check [--branch B]    checks that this commit can be released
   release.py notes                 the changelog since the last release, in Markdown
-  release.py prepare [VERSION]     release branch from develop, and its pull request to master
+  release.py test [COMMIT]         every test on this machine, none skipped (origin/develop)
+  release.py prepare [VERSION]     the same tests, then the release branch from develop, and its pull request to master
   release.py finish                brings a published release back to develop, by a pull request
 
-prepare and finish work in a temporary copy: the current branch and its changes are left
-alone. With --dry-run they show what they would do and push nothing. notes, prepare and
+test, prepare and finish work in a temporary copy: the current branch and its changes are left
+alone. With --dry-run they show what they would do, without the tests, and push nothing. notes, prepare and
 finish need the GitHub CLI (gh), logged in.
 """
 
@@ -16,6 +17,7 @@ import argparse
 import contextlib
 import datetime
 import json
+import os
 import re
 import subprocess
 import sys
@@ -132,13 +134,66 @@ def add_metainfo_release(text, version, date):
 
 @contextlib.contextmanager
 def worktree(start):
-    with tempfile.TemporaryDirectory(prefix="kernal-studio-release-") as folder:
+    # In target/, on the disk: the tests build several gigabytes, too much for a /tmp in memory.
+    (ROOT / "target").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="release-", dir=ROOT / "target") as folder:
         path = Path(folder) / "kernal-studio"
         run("git", "worktree", "add", "--quiet", "--detach", str(path), start)
         try:
             yield path
         finally:
             run("git", "worktree", "remove", "--force", str(path))
+
+
+def test_failures(output, code):
+    """What makes a run of the tests unfit for a release, one line each."""
+    lines = output.splitlines()
+    # "test name ... FAILED", or "name --- FAILED" when only the failures are shown.
+    problems = [l.strip() for l in lines if re.search(r"(\.\.\.|---) FAILED$", l)]
+    # Printed anywhere on the line: the tests run in parallel.
+    problems += sorted({l[l.index("SKIPPED") :].strip() for l in lines if "SKIPPED" in l})
+    if code and not problems:
+        problems = ["\n".join(lines[-30:])]
+    if not code and "test result: ok" not in output:
+        problems.append("No test was run.")
+    return problems
+
+
+def run_tests(root):
+    """Every test in the worktree `root`, with the ROMs, Kick Assembler and VICE of this machine:
+    the CI has none of them. Stops the release if a test fails or is skipped."""
+    config = ROOT / "c64.toml"
+    if not config.is_file():
+        sys.exit(f"The tests before a release need the ROMs, Kick Assembler and VICE: no {config}.")
+    # Not versioned, like the repositories cloned next to this one that the tests read.
+    (root / "c64.toml").write_bytes(config.read_bytes())
+    for name in ("docs", "test-resources"):
+        if (ROOT.parent / name).is_dir():
+            (root.parent / name).symlink_to(ROOT.parent / name, target_is_directory=True)
+    env = os.environ | {"CARGO_TARGET_DIR": str(root / "target"), "CARGO_PROFILE_DEV_DEBUG": "0"}
+    env.pop("C64_CONFIG", None)
+    print("Running every test (several minutes)...", file=sys.stderr, flush=True)
+    done = subprocess.run(
+        ("cargo", "test", "--workspace", "--locked", "--no-fail-fast", "--", "--nocapture"),
+        cwd=root,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+    )
+    log = ROOT / "target" / "release-tests.log"
+    log.write_text(done.stdout, encoding="utf-8")
+    if problems := test_failures(done.stdout, done.returncode):
+        sys.exit("Not releasable, tests failed or skipped:\n  " + "\n  ".join(problems) + f"\nAll the output: {log}")
+    passed = sum(int(n) for n in re.findall(r"test result: ok\. (\d+) passed", done.stdout))
+    print(f"{passed} tests passed, none skipped.", file=sys.stderr)
+
+
+def test(commit):
+    run("git", "fetch", "--quiet", "origin", "develop")
+    with worktree(commit) as root:
+        run_tests(root)
 
 
 def propose(root, branch, base, title, body, dry_run):
@@ -191,6 +246,10 @@ def prepare(version, dry_run):
         text = add_metainfo_release(metainfo.read_text(encoding="utf-8"), version, date)
         metainfo.write_text(text, encoding="utf-8")
         body = changelog(pulls, since, version, repository_url())
+        if dry_run:
+            print("Tests not run: --dry-run.", file=sys.stderr)
+        else:
+            run_tests(root)
         # GitHub closes issues when their pull request reaches the default branch, master.
         body += "".join(f"\nCloses #{n}" for n in closed_issues(pulls))
         propose(root, f"release/v{version}", "master", f"Release v{version}", body, dry_run)
@@ -218,6 +277,7 @@ def main():
     commands.add_parser("version")
     commands.add_parser("check").add_argument("--branch")
     commands.add_parser("notes")
+    commands.add_parser("test").add_argument("commit", nargs="?", default="origin/develop")
     p = commands.add_parser("prepare")
     p.add_argument("version", nargs="?")
     p.add_argument("--dry-run", action="store_true")
@@ -230,6 +290,8 @@ def main():
             check(args.branch)
         case "notes":
             notes()
+        case "test":
+            test(args.commit)
         case "prepare":
             prepare(args.version, args.dry_run)
         case "finish":
