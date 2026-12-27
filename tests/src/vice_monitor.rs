@@ -408,6 +408,11 @@ impl Monitor {
     /// after the last one come with the stop. Only after [`launch`].
     pub fn run_steps(&mut self, count: u64) -> Result<Vec<Regs>, String> {
         assert!((1..=MAX_STEPS).contains(&count));
+        if count == 1 {
+            // Nothing to print but the starting point, which would be left
+            // for the next call to read.
+            return Ok(vec![self.step()?]);
+        }
         let start = self.registers()?;
         self.toggle_checkpoint(TRACE_CHECKPOINT, true)?;
         self.last_regs = None;
