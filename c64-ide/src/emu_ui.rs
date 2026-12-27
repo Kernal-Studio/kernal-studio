@@ -1831,6 +1831,7 @@ impl EmuView {
         }
     }
 
+    /// Size of the picture in pixels of the machine.
     fn screen_size(&self) -> (f32, f32) {
         let t = self.snap.timing;
         if self.show_beam {
@@ -1838,6 +1839,18 @@ impl EmuView {
         } else {
             (t.frame_width as f32, t.frame_height as f32)
         }
+    }
+
+    /// Proportions of the picture on the display: those of a television set, but square pixels
+    /// for the full raster.
+    fn screen_shape(&self) -> egui::Vec2 {
+        let (width, height) = self.screen_size();
+        let aspect = if self.show_beam {
+            1.0
+        } else {
+            self.snap.timing.pixel_aspect()
+        };
+        egui::vec2(width * aspect, height)
     }
 
     /// C64 screen (in a panel or a window): the frame keeps its proportions
@@ -1974,7 +1987,7 @@ impl EmuView {
 
     fn screen_body(&mut self, ui: &mut Ui) -> Option<(String, bool)> {
         let beam = self.show_beam;
-        let (img_w, img_h) = self.screen_size();
+        let picture = self.screen_shape();
         let mut message = None;
         let mut key_cmds = Vec::new();
         let mut show_beam = self.show_beam;
@@ -2100,8 +2113,7 @@ impl EmuView {
         // only the picture would let the panel shrink a little each frame.
         let area = ui.available_rect_before_wrap();
         let avail = area.size() - egui::vec2(0.0, hint_height);
-        let scale = (avail.x / img_w).min(avail.y / img_h).max(0.1);
-        let size = egui::vec2(img_w, img_h) * scale;
+        let size = picture * (avail / picture).min_elem().max(0.1);
         let builder = egui::UiBuilder::new()
             .max_rect(area)
             .layout(egui::Layout::top_down(egui::Align::Center));

@@ -95,7 +95,7 @@ impl EmuView {
         let picture = match screen {
             ScreenId::Main => {
                 self.update_screen_picture();
-                Some(egui::Vec2::from(self.screen_size()))
+                Some(self.screen_shape())
             }
             ScreenId::Vdc => {
                 self.update_vdc_picture();

@@ -287,6 +287,16 @@ impl Timing {
         (self.frame_pos() + crate::vic::PIXEL_LAG) as usize
     }
 
+    /// Width of a pixel on a television set, for a height of 1. Pixels are square there at
+    /// 7.375 MHz in PAL and 6.136 MHz in NTSC (half the rates of the interlaced picture).
+    pub fn pixel_aspect(&self) -> f32 {
+        let square = match self.standard {
+            VideoStandard::Pal => 7_375_000.0,
+            VideoStandard::Ntsc => 135e6 / 22.0,
+        };
+        square / (self.clock_hz as f32 * f32::from(self.pixels_per_cycle))
+    }
+
     /// Frames per second.
     pub fn frame_rate(&self) -> f64 {
         self.clock_hz as f64 / self.cycles_per_frame() as f64
@@ -314,6 +324,20 @@ const _: () = check(&Timing::NTSC);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The values of VICE, to less than 1 %.
+    #[test]
+    fn pixels_have_the_shape_of_a_television() {
+        for (timing, expected) in [
+            (&Timing::PAL, 0.9365),
+            (&Timing::NTSC, 0.75),
+            (&Timing::TED_PAL, 1.0374),
+            (&Timing::TED_NTSC, 0.8576),
+        ] {
+            let aspect = timing.pixel_aspect();
+            assert!((aspect / expected - 1.0).abs() < 0.01, "{aspect}");
+        }
+    }
 
     #[test]
     fn pal_figures() {
