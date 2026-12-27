@@ -50,11 +50,38 @@ user's configuration folder if there is none. Uninstalling keeps the configurati
 - **No paid signature**: the Mac application only has an ad hoc signature. Both systems warn at
   the first start.
 
+### Licences of the code in the packages
+
+MIT, BSD, Apache-2.0 and most licences of the crates ask to keep their text and copyright notices
+with the program. Each package has them next to the licence of OpenH264, in
+`usr/share/licenses/kernal-studio` (AppImage), `licenses` (Windows) and `Contents/Resources/licenses`
+(macOS):
+
+- `RustCrates.txt`: the crates linked for this system, the fonts of egui included, each text once;
+- `RustStandardLibrary.html`: the notices of the standard library, delivered with Rust. Those of
+  AlmaLinux leave out the crates this library contains: the script takes them from `rust-src`.
+
+- **Written while packaging**, by `packaging/notices.py`, not versioned: the list follows `Cargo.lock`,
+  the system and the version of Rust. Procedural macros and build dependencies are left out: they are
+  not in the program.
+- **A crate without its licence stops the packaging**, and before that the CI of the pull request,
+  which checks the three systems. The texts found must be those the SPDX expression of the crate asks
+  for: a file that only names a licence is not enough.
+- **Some crates are published without their licence** (egui, objc2, accesskit…): the texts come from their
+  repositories and are in `packaging/notices/`. `dispatch` (macOS) and the Rust code of `openh264` have
+  none there either: the standard text is used, preceded by a sentence that says so, without
+  inventing a copyright line.
+- **A script rather than `cargo about`**: for a crate without a licence file, `cargo about` uses a generic
+  text without the names of the authors, and it would be one more program to install in the
+  AppImage container and on the three runners. The script only needs Python.
+- `packaging/linux/install.sh` installs a program built on the same machine from its sources: nothing is
+  distributed, so it does not install these files.
+
 ### CI and releases
 
 - `.github/workflows/manual.yml`: what a pull request makes out of date in the manual, as a warning
-- `.github/workflows/ci.yml`: clippy and tests on the three systems, for each pull request
-  or by hand. The ROMs and KickAss are not there: the tests that
+- `.github/workflows/ci.yml`: clippy, tests and licences of the crates on the three systems, for each
+  pull request or by hand. The ROMs and KickAss are not there: the tests that
   need them are skipped.
 - `.github/workflows/release.yml` attaches the three packages to the release (decision
   0004).
@@ -67,6 +94,9 @@ on AlmaLinux 10 and Fedora 45.
 
 ## Limits
 
+- `wayland-protocols-plasma`, brought by winit on Linux, is published under the MIT licence, but the
+  protocol file winit uses in it (`blur.xml`) is under the LGPL 2.1 or later. The AppImage has this file
+  and the text of the LGPL in `RustCrates.txt`.
 - The Windows and macOS packages have not been tried on real machines. To check there: start
   from the desktop, display, sound, gamepads, file dialogs, trash, AZERTY keyboard and fire key,
   builds in a folder with spaces and accents, clickable errors and breakpoints, Git without
