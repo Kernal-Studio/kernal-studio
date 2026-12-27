@@ -168,6 +168,10 @@ $S stop                           # kills IDE + Xvfb, fails if ~/.config/kernal-
   `../docs/dist` by default), `.desktop`, `metainfo.xml`; `packaging/macos/package.sh [--docs DIR]` (`.dmg`, +
   `Info.plist`, `.icns`); `packaging/windows/package.ps1 [-Docs DIR]` (`.zip`, + `.ico`, `c64-ide/build.rs` sets the
   icon/version). `packaging/make-icons.py` regenerates the icon files.
+- `packaging/notices.py [--target TRIPLE] DIR` (called by the three scripts, and by the CI for the three
+  systems) writes the licences of the linked crates. "Crates without the text of their licence": find the
+  text in the repository of the crate, at the published commit (`.cargo_vcs_info.json`), add it to
+  `packaging/notices/<name>/` and to `SUPPLEMENTS`; an unknown SPDX identifier goes in `PROOFS`.
 - `.github/workflows/release.yml`: on `master`, builds the three packages (without `--docs`: no documentation
   pack inside), then makes the tag and the GitHub release; run by hand it only keeps the artifacts.
   Publishing a version: skill `release`. The Windows and macOS packages were never tried on real machines.

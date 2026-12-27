@@ -29,6 +29,7 @@ ln -s usr/share/applications/kernal-studio.desktop "$app/kernal-studio.desktop"
 ln -s usr/share/icons/hicolor/scalable/apps/kernal-studio.svg "$app/kernal-studio.svg"
 install -m644 assets/icons/kernal-studio.png "$app/.DirIcon"
 install -Dm644 assets/licenses/OpenH264.txt "$app/usr/share/licenses/OpenH264/LICENSE"
+python3 packaging/notices.py "$app/usr/share/licenses/kernal-studio"
 if [ -d /docs ]; then
     mkdir -p "$app/usr/share/kernal-studio/doc"
     install -m644 /docs/*.ksdoc "$app/usr/share/kernal-studio/doc/"

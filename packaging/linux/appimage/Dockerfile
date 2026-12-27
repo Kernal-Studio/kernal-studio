@@ -7,7 +7,7 @@ FROM almalinux:9
 # Rust comes from the signed packages of the distribution, which follow the stable
 # releases. The libraries of the last lines are the fallback ones of the AppImage (build.sh).
 RUN dnf install -y --setopt=install_weak_deps=False \
-        cargo rust gcc gcc-c++ make cmake perl pkgconf-pkg-config squashfs-tools \
+        cargo rust rust-src gcc gcc-c++ make cmake perl pkgconf-pkg-config python3 squashfs-tools \
         alsa-lib-devel systemd-devel \
         libxkbcommon libxkbcommon-x11 libxcb \
         libX11-xcb libXcursor libXi libXrender libXfixes libwayland-egl \

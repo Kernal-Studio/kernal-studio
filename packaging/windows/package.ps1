@@ -5,6 +5,8 @@
 #
 # -Docs: folder of documentation packs (.ksdoc) to include. Without it, they can
 # be downloaded from the Settings of the IDE.
+#
+# Needs Rust and Python.
 param([string]$Docs = "")
 
 $ErrorActionPreference = "Stop"
@@ -25,6 +27,8 @@ try {
     Copy-Item "target\x86_64-pc-windows-msvc\release\c64-ide.exe" "$dir\kernal-studio.exe"
     Copy-Item "README.md", "LICENSE.md", "c64.example.toml" $dir
     Copy-Item -Recurse "assets\licenses" "$dir\licenses"
+    python packaging\notices.py --target x86_64-pc-windows-msvc "$dir\licenses"
+    if ($LASTEXITCODE -ne 0) { throw "The licences of the crates are not complete." }
     if ($Docs) {
         New-Item -ItemType Directory "$dir\doc" | Out-Null
         Copy-Item "$Docs\*.ksdoc" "$dir\doc"

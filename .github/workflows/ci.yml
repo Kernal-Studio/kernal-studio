@@ -59,6 +59,13 @@ jobs:
       - name: Formatting
         if: runner.os == 'Linux'
         run: cargo fmt --all --check
+      # Before a release needs them, and for the three packages at once (decision 0003).
+      - name: Licences of the crates
+        if: runner.os == 'Linux'
+        run: |
+          for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-apple-darwin; do
+            python3 packaging/notices.py --target "$target" "target/notices/$target"
+          done
       # On every system: each one compiles code the others do not.
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # At the commit the IDE installs too. The tests fail if a file is missing.
