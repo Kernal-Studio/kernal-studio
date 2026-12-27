@@ -57,6 +57,8 @@ mod layout;
 mod memory_edit;
 mod memory_zones;
 mod menu;
+mod movie;
+mod mp4;
 mod music_playback;
 mod music_ui;
 mod new_file;

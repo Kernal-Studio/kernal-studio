@@ -1,6 +1,6 @@
 ---
 name: peripherals
-description: Map of everything plugged into the emulated machine and of the host input/output in Kernal Studio - the 1541 and 1551 drives (c64-core/src/drive/ - mod.rs, head.rs, via.rs, disk.rs, d1551.rs, tpi.rs), datasette (tape.rs), CRT cartridges (cartridge.rs), D64/T64 parsing (image.rs), keyboard matrix (keyboard.rs), and in c64-ide the PC and virtual keyboards (keymap.rs, keyboard_ui.rs), joysticks, gamepads, mouse, paddles, light pen (joystick.rs, project_joystick.rs), sound (audio.rs), GIF video (video.rs), program picker (program_ui.rs), Snapshots panel (snapshots_ui.rs), and the insert/eject/save paths in app.rs, emu_ui.rs, emulator.rs. Use to add or change a cartridge type, a disk or tape format (NIB, P64, WAV), a drive or datasette feature (second drive), an input device or mapping, audio output, video recording, a media menu or toolbar action, drag and drop of a media file - "nouveau type de cartouche", "ajoute le format NIB", "ajoute un bouton pour le lecteur / le magnétophone", "la manette ne répond pas", "mapper une touche", "tir automatique", "insérer une disquette", "éjecter la cassette", "enregistrer une vidéo". Names - Drive, Drive1551, Disk, Head, Via, Datasette, Tape, Cartridge, CartType, CartLines, ProgramPicker, Loaded, KeyCapture, VirtualKeyboard, Mixer, Device, PadMapping, Gamepads, AudioSink, GifWriter, EmuAction, InsertDisk, InsertTape, InsertCartridge.
+description: Map of everything plugged into the emulated machine and of the host input/output in Kernal Studio - the 1541 and 1551 drives (c64-core/src/drive/ - mod.rs, head.rs, via.rs, disk.rs, d1551.rs, tpi.rs), datasette (tape.rs), CRT cartridges (cartridge.rs), D64/T64 parsing (image.rs), keyboard matrix (keyboard.rs), and in c64-ide the PC and virtual keyboards (keymap.rs, keyboard_ui.rs), joysticks, gamepads, mouse, paddles, light pen (joystick.rs, project_joystick.rs), sound (audio.rs), video, MP4 and GIF (video.rs, movie.rs, mp4.rs), program picker (program_ui.rs), Snapshots panel (snapshots_ui.rs), and the insert/eject/save paths in app.rs, emu_ui.rs, emulator.rs. Use to add or change a cartridge type, a disk or tape format (NIB, P64, WAV), a drive or datasette feature (second drive), an input device or mapping, audio output, video recording, a media menu or toolbar action, drag and drop of a media file - "nouveau type de cartouche", "ajoute le format NIB", "ajoute un bouton pour le lecteur / le magnétophone", "la manette ne répond pas", "mapper une touche", "tir automatique", "insérer une disquette", "éjecter la cassette", "enregistrer une vidéo". Names - Drive, Drive1551, Disk, Head, Via, Datasette, Tape, Cartridge, CartType, CartLines, ProgramPicker, Loaded, KeyCapture, VirtualKeyboard, Mixer, Device, PadMapping, Gamepads, AudioSink, GifWriter, MovieWriter, Mp4Writer, EmuAction, InsertDisk, InsertTape, InsertCartridge.
 ---
 
 # Peripherals: drive, tape, cartridge, images, keyboard, joystick, audio, video
@@ -90,7 +90,7 @@ Paths are relative to the repository root (`c64-core/`, `c64-ide/`, `tests/`). P
   cartridge button), `drive_view`; `app.rs` paints `activity_dot`s (LED red / motor green on Drive power, green on
   a pressed tape key while the motor runs, amber on Save disk when modified); peripheral toolbar buttons that cannot act are
   hidden, not greyed (Eject/Save disk only with a disk, tape keys only with a tape); `send(cmd)` (flags `debug_requested`/`launch_requested`), `send_keys`, `update_joysticks`,
-  `joystick_panel`, `apply_joystick`, `change_joystick`, `toggle_recording`/`poll_recording`, `reload_roms`.
+  `joystick_panel`, `apply_joystick`, `change_joystick`, `start_recording`/`stop_recording`/`poll_recording`, `reload_roms`.
   `EmuAction` enum (actions that need `App`: dialogs/messages).
 - `c64-ide/src/app.rs` - `emulator_menu` (`Menu`/`Item` of `menu.rs`: `m.submenu_if(tr!("Drive 8"), ..)`, "Datasette", "Cartridge" (not on a TED machine), "Warp", "Snapshots"),
   toolbar buttons (Drive, Datasette, Cartridge groups), `Dialog::PickProgram`, the `for action in
@@ -142,8 +142,8 @@ Paths are relative to the repository root (`c64-core/`, `c64-ide/`, `tests/`). P
   "cartridge").
 - `c64-ide/src/audio.rs` - `Audio::open` (cpal, PulseAudio first), `AudioSink` (`push`, `clear`, `buffered`; drops
   samples beyond `MAX_LATENCY` 0.12 s, keeps `KEPT_LATENCY`), second sink `music` for the music editor.
-- `c64-ide/src/video.rs` - `GifWriter` (palette of the machine: 16 colours, or the 128 of the TED, changed-rectangle frames, 2 cs per frame; on NTSC one frame in 6 dropped; refuses a frame of another size), `Recording::start_gif` (size and duration from the `Timing`; the emulator ends the recording when the standard, or VIC-II/TED, changes)
-  (writer thread), `FrameSink`, `FRAME_DELAY_CS` = 2.
+- `c64-ide/src/video.rs` - `GifWriter` (palette of the machine: 16 colours, or the 128 of the TED, changed-rectangle frames, 2 cs per frame; on NTSC one frame in 6 dropped; refuses a frame of another size), `Recording::start(path, format, ..)` (size and duration from the `Timing`; the emulator ends the recording when the standard, or VIC-II/TED, changes)
+  (writer thread), `Capture`, `Format`, `FrameSink`, `FRAME_DELAY_CS` = 2. MP4 with sound: `movie.rs` (`MovieWriter`: OpenH264, ruaac) and `mp4.rs` (`Mp4Writer`).
 - Tests: `tests/tests/{drive,datasette,cartridge,keyboard}.rs` (+ `snapshots.rs`), helpers in `tests/src/lib.rs`
   (`boot_c64`, `boot_c64_with_drive`, `run_until_ready`, `screen_lines`, `screen_codes`, `write_png`).
   `drive.rs::vice_drive_programs` runs VICE's 1541 test programs from `[tests] vice_drive` (test-resources
@@ -220,7 +220,7 @@ sinks. The SID model in force = project `sid_model` (`.c64/project.toml`) or `[e
 (`IdeApp::project_sid_model`, `apply_sid_model` next to every `apply_video`, `choose_sid_model` for the menu,
 which saves where the model came from); `SidModel::key/from_key/ALL` ("6581"/"8580", also its serde names).
 
-**Video.** `Command::Record(Some(FrameSink))`; the worker sends every finished VIC frame (`record_frame`), slices are
+**Video.** `Command::Record(Some(FrameSink))`; the worker sends every finished VIC frame with its sound (`record_frame`; `flush_audio` fills `recorded_sound`, `update_sample_rate` makes sound without a card), slices are
 shortened to < 1 frame while recording; `video::Recording` encodes in its own thread. `Record(None)` finalizes.
 
 **Snapshots (decision 0014).** `Memory` fields marked `#[serde(skip)]` (drive, datasette, cartridge, keyboard, clock) are not in the
@@ -258,7 +258,7 @@ The UI needs no change (menu, toolbar, picker already handle any `Cartridge`; `C
 - 3. Add a tape format (WAV, T64 variants): write `Tape::from_xxx` in tape.rs, hook `program_ui::read` and the dialog filters.
 - 4. Add a drive feature (second drive, sounds; the drive debugger of decision 0033 is described there): State/Undo rules, bus lines, snapshot bump.
 - 8. Accept a new media type / drag and drop (no dropped-files handling exists today).
-- 9. Change sound or video output (audio.rs, video.rs).
+- 9. Change sound or video output (audio.rs, video.rs, movie.rs, mp4.rs).
 
 ### 5. Add a peripheral action reachable from the UI (menu item, toolbar button, command)
 Copy the datasette `Save the tape as...` / `TapeKey` path or the cartridge `Take the cartridge out` path:

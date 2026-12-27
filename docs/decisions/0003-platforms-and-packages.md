@@ -38,7 +38,7 @@ user's configuration folder if there is none. Uninstalling keeps the configurati
 - **No linuxdeploy or appimagetool**: the program links to few libraries, so the script lays out
   the folder and appends a squashfs image to the runtime, which is all the format asks for.
 - **System libraries first.** The ones missing from some installations (libxkbcommon-x11,
-  libXcursor, libasound…) are in the AppImage as a fallback: `AppRun` adds to `LD_LIBRARY_PATH`
+  libXcursor, libasound, libstdc++…) are in the AppImage as a fallback: `AppRun` adds to `LD_LIBRARY_PATH`
   only the groups the system lacks. Always preferring bundled copies would risk conflicts with
   the graphics drivers and the sound server, and would leak into Java and Git. The OpenGL and
   Vulkan drivers, libX11, libxcb and libwayland-client are never included.

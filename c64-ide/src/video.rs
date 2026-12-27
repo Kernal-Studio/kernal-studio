@@ -1,7 +1,8 @@
-//! Video recording of the C64 screen (animated GIF).
+//! Video recording of the C64 screen: animated GIF here, MP4 with sound in `movie.rs`.
 //!
 //! The emulator thread sends each finished VIC-II frame (color indexes, of
-//! the size given by the machine's `Timing`) into a channel; a writer thread encodes them as they come.
+//! the size given by the machine's `Timing`), with the sound made since the one before, into a
+//! channel; a writer thread encodes them as they come.
 //! Time is that of the emulated machine: a PAL frame lasts 2 hundredths of
 //! a second in the GIF (pausing freezes the video, a machine that is too
 //! slow does not slow it down). A GIF counts in hundredths and browsers
@@ -15,7 +16,7 @@
 //! written (the pixels around stay those of the previous frame).
 
 use std::borrow::Cow;
-use std::io::Write;
+use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -25,14 +26,70 @@ use std::thread::JoinHandle;
 use c64_core::{Machine, Timing};
 use c64_i18n::tr;
 
+use crate::movie::MovieWriter;
+
 /// Duration of a frame in the GIF, in hundredths of a second (50 Hz).
 pub const FRAME_DELAY_CS: u16 = 2;
 
 /// On NTSC, one frame in this many is not written.
 const NTSC_DROP_ONE_IN: u64 = 6;
 
+/// A finished frame, and the sound since the one before.
+pub struct Capture {
+    /// Color indexes.
+    pub frame: Vec<u8>,
+    /// Samples from -1 to 1, and their number per second.
+    pub samples: Vec<f32>,
+    pub rate: u32,
+}
+
 /// Channel through which the emulator sends its frames.
-pub type FrameSink = Sender<Vec<u8>>;
+pub type FrameSink = Sender<Capture>;
+
+/// Kind of video file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Format {
+    /// H.264 and AAC, each pixel of the machine drawn as a square of this many pixels.
+    Mp4 { scale: usize },
+    /// Animated GIF: exact colors, no sound.
+    Gif,
+}
+
+impl Format {
+    pub const ALL: [Self; 3] = [Self::Mp4 { scale: 2 }, Self::Mp4 { scale: 4 }, Self::Gif];
+
+    /// Text of the menus, for the frames of `timing`.
+    pub fn label(self, timing: &Timing) -> String {
+        match self {
+            Self::Mp4 { scale } => tr!(
+                "MP4 with sound, {width} × {height}…",
+                width = timing.frame_width * scale,
+                height = timing.frame_height * scale
+            ),
+            Self::Gif => tr!(
+                "Animated GIF without sound, {width} × {height}…",
+                width = timing.frame_width,
+                height = timing.frame_height
+            ),
+        }
+    }
+
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Mp4 { .. } => "mp4",
+            Self::Gif => "gif",
+        }
+    }
+}
+
+/// Colors of the frames of `machine`: the 16 of the VIC-II, or the 128 of the TED.
+pub fn palette(machine: Machine) -> &'static [[u8; 3]] {
+    if machine.has_ted() {
+        &*c64_core::ted::PALETTE
+    } else {
+        &c64_debug::PALETTE
+    }
+}
 
 /// Rectangle of a frame: (left, top, width, height).
 type Rect = (usize, usize, usize, usize);
@@ -61,11 +118,7 @@ impl<W: Write> GifWriter<W> {
     /// Writer of the frames of `machine`, of the size given by `timing`.
     pub fn new(out: W, machine: Machine, timing: &Timing) -> Result<Self, String> {
         let size = (timing.frame_width, timing.frame_height);
-        let colors: &[[u8; 3]] = if machine.has_ted() {
-            &*c64_core::ted::PALETTE
-        } else {
-            &c64_debug::PALETTE
-        };
+        let colors = palette(machine);
         let palette: Vec<u8> = colors.iter().flatten().copied().collect();
         let mut encoder = gif::Encoder::new(out, size.0 as u16, size.1 as u16, &palette)
             .map_err(|e| e.to_string())?;
@@ -183,6 +236,42 @@ fn sub_frame(
     }
 }
 
+fn write_gif(
+    out: impl Write,
+    captures: Receiver<Capture>,
+    machine: Machine,
+    timing: &Timing,
+    counter: &AtomicU64,
+) -> Result<(), String> {
+    let mut writer = GifWriter::new(out, machine, timing)?;
+    for capture in captures {
+        writer.push(&capture.frame)?;
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+    writer.finish()?.flush().map_err(|e| e.to_string())
+}
+
+fn write_mp4(
+    out: impl Write + Seek,
+    captures: Receiver<Capture>,
+    machine: Machine,
+    timing: &'static Timing,
+    scale: usize,
+    counter: &AtomicU64,
+) -> Result<(), String> {
+    // The rate of the sound comes with the first frame, sent as soon as the recording starts.
+    let mut captures = captures.into_iter();
+    let Some(first) = captures.next() else {
+        return Err(tr!("nothing was recorded").into());
+    };
+    let mut writer = MovieWriter::new(out, machine, timing, scale, first.rate)?;
+    for capture in std::iter::once(first).chain(captures) {
+        writer.push(&capture)?;
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+    writer.finish()?.flush().map_err(|e| e.to_string())
+}
+
 /// Recording in progress: the writer thread and what it received.
 pub struct Recording {
     path: PathBuf,
@@ -197,10 +286,11 @@ impl Recording {
     /// Creates the file and starts the writer thread. The returned channel
     /// goes to the emulator; the recording ends when it is dropped (the file
     /// is then completed).
-    pub fn start_gif(
+    pub fn start(
         path: &Path,
+        format: Format,
         machine: Machine,
-        timing: &Timing,
+        timing: &'static Timing,
     ) -> Result<(Self, FrameSink), String> {
         let file = std::fs::File::create(path).map_err(|e| {
             tr!(
@@ -209,18 +299,15 @@ impl Recording {
                 error = e
             )
         })?;
-        let mut writer = GifWriter::new(std::io::BufWriter::new(file), machine, timing)?;
-        let (tx, rx): (FrameSink, Receiver<Vec<u8>>) = mpsc::channel();
+        let out = std::io::BufWriter::new(file);
+        let (tx, rx) = mpsc::channel();
         let frames = Arc::new(AtomicU64::new(0));
         let counter = frames.clone();
         let thread = std::thread::Builder::new()
-            .name("video-gif".into())
-            .spawn(move || {
-                for frame in rx {
-                    writer.push(&frame)?;
-                    counter.fetch_add(1, Ordering::Relaxed);
-                }
-                writer.finish()?.flush().map_err(|e| e.to_string())
+            .name("video".into())
+            .spawn(move || match format {
+                Format::Gif => write_gif(out, rx, machine, timing, &counter),
+                Format::Mp4 { scale } => write_mp4(out, rx, machine, timing, scale, &counter),
             })
             .map_err(|e| e.to_string())?;
         Ok((

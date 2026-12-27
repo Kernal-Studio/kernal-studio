@@ -24,6 +24,9 @@ c64-i18n.workspace = true
 c64-toolchain.workspace = true
 gilrs = "0.11.2"
 gif = "0.14.2"
+# Videos (decision 0024): H.264, in C++ compiled with the IDE, and AAC, in Rust.
+openh264 = "0.9.10"
+ruaac = "0.2"
 resvg = { version = "0.50", default-features = false }
 sha2 = "0.10"
 # Fonts of the system; same versions and features as eframe, which already uses them.

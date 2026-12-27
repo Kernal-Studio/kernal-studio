@@ -18,6 +18,7 @@ use crate::icons::Symbol;
 use crate::memory_edit::{self, EditKey, MemoryEdit};
 use crate::memory_zones::{self, RowZones, ZoneColors};
 use crate::theme;
+use crate::video::Format;
 
 /// Extension of snapshot files.
 pub const SNAPSHOT_EXT: &str = "c64snap";
@@ -222,7 +223,7 @@ pub struct EmuView {
     /// Fire of the on-screen paddle, and whether it was drawn this frame.
     paddle_fire: [bool; 2],
     paddle_shown: [bool; 2],
-    /// Video recording (GIF); `true` once the stop is requested, while
+    /// Video recording; `true` once the stop is requested, while
     /// waiting for the file to be completed. After `emulator`: on close, the
     /// emulator drops the channel before the writing is waited for.
     recording: Option<(crate::video::Recording, bool)>,
@@ -1875,40 +1876,53 @@ impl EmuView {
         matches!(self.recording, Some((_, false)))
     }
 
-    /// Starts (after choosing the file) or stops the GIF recording.
-    pub fn toggle_recording(&mut self) -> Option<(String, bool)> {
-        match &mut self.recording {
-            Some((_, false)) => {
-                self.send(Command::Record(None));
-                self.recording.as_mut().unwrap().1 = true;
-                None
-            }
-            // File being finished.
-            Some((_, true)) => None,
-            None => {
-                let path = crate::centering::file_dialog()
-                    .set_title(tr!("Record a video of the screen"))
-                    .set_file_name("c64-screen.gif")
-                    .add_filter(tr!("Animated GIF"), &["gif"])
-                    .save_file()?;
-                match crate::video::Recording::start_gif(&path, self.snap.machine, self.snap.timing)
-                {
-                    Ok((rec, sink)) => {
-                        self.emulator.send(Command::Record(Some(sink)));
-                        self.recording = Some((rec, false));
-                        Some((
-                            tr!(
-                                "Recording video to {path}. Pausing the emulation also pauses \
-                                 the recording.",
-                                path = path.display()
-                            ),
-                            false,
-                        ))
-                    }
-                    Err(e) => Some((tr!("Cannot record: {error}", error = e), true)),
-                }
-            }
+    /// Stops the recording: the file is then finished, see `poll_recording`.
+    pub fn stop_recording(&mut self) {
+        if let Some((_, stopping @ false)) = &mut self.recording {
+            *stopping = true;
+            self.send(Command::Record(None));
         }
+    }
+
+    /// Kinds of video, with the text of their menu item.
+    pub fn video_formats(&self) -> [(Format, String); 3] {
+        Format::ALL.map(|f| (f, f.label(self.snap.timing)))
+    }
+
+    /// Starts a recording, after choosing the file.
+    pub fn start_recording(&mut self, format: Format) -> Option<(String, bool)> {
+        // A file is being finished.
+        if self.recording.is_some() {
+            return None;
+        }
+        let extension = format.extension();
+        let kind = match format {
+            Format::Mp4 { .. } => tr!("MP4 video"),
+            Format::Gif => tr!("Animated GIF"),
+        };
+        let path = crate::centering::file_dialog()
+            .set_title(tr!("Record a video of the screen"))
+            .set_file_name(format!("c64-screen.{extension}"))
+            .add_filter(kind, &[extension])
+            .save_file()?;
+        let (machine, timing) = (self.snap.machine, self.snap.timing);
+        Some(
+            match crate::video::Recording::start(&path, format, machine, timing) {
+                Ok((rec, sink)) => {
+                    self.emulator.send(Command::Record(Some(sink)));
+                    self.recording = Some((rec, false));
+                    (
+                        tr!(
+                            "Recording video to {path}. Pausing the emulation also pauses \
+                             the recording.",
+                            path = path.display()
+                        ),
+                        false,
+                    )
+                }
+                Err(e) => (tr!("Cannot record: {error}", error = e), true),
+            },
+        )
     }
 
     /// Ends the recording when the file is completed (or the writing
@@ -1971,7 +1985,7 @@ impl EmuView {
                     .small()
                     .weak(),
             );
-            // One capture button: PNG screenshot, GIF video in its drop-down;
+            // One capture button: PNG screenshot, videos in its drop-down;
             // while recording, the button stops the video.
             match &self.recording {
                 Some((rec, false)) => {
@@ -1987,7 +2001,7 @@ impl EmuView {
                         .on_hover_text(tr!("Recording to {path}", path = rec.path().display()))
                         .clicked()
                     {
-                        message = self.toggle_recording();
+                        self.stop_recording();
                     }
                     // Duration counter.
                     ui.ctx()
@@ -1997,9 +2011,8 @@ impl EmuView {
                     ui.add_enabled(false, egui::Button::new(tr!("Finalising the video…")));
                 }
                 None => {
-                    let t = self.snap.timing;
                     let mut png = false;
-                    let mut gif = false;
+                    let mut video = None;
                     ui.scope(|ui| {
                         // The two halves of a split button.
                         ui.spacing_mut().item_spacing.x = 1.0;
@@ -2013,23 +2026,14 @@ impl EmuView {
                             .config(theme::menu_config())
                             .ui(ui, |ui| {
                                 ui.set_min_width(220.0);
-                                gif = ui
-                                    .button((
-                                        crate::icons::symbol_image(
-                                            ui,
-                                            Symbol::Dot,
-                                            ui.visuals().error_fg_color,
-                                        ),
-                                        tr!("Record a GIF video…"),
-                                    ))
-                                    .on_hover_text(tr!(
-                                        "Animated GIF, {width} × {height}, {fps} frames per \
-                                         second",
-                                        fps = format!("{:.0}", t.frame_rate()),
-                                        width = t.frame_width,
-                                        height = t.frame_height
-                                    ))
-                                    .clicked();
+                                ui.weak(tr!("Record a video"));
+                                for (format, label) in self.video_formats() {
+                                    let color = ui.visuals().error_fg_color;
+                                    let dot = crate::icons::symbol_image(ui, Symbol::Dot, color);
+                                    if ui.button((dot, label)).clicked() {
+                                        video = Some(format);
+                                    }
+                                }
                             })
                             .0
                             .on_hover_text(tr!("Other captures"));
@@ -2037,8 +2041,8 @@ impl EmuView {
                     if png {
                         message = self.save_screenshot();
                     }
-                    if gif {
-                        message = self.toggle_recording();
+                    if let Some(format) = video {
+                        message = self.start_recording(format);
                     }
                 }
             }

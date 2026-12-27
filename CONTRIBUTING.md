@@ -25,7 +25,7 @@ your own version.
 | System | Needed |
 |---|---|
 | All | [Rust](https://rustup.rs), latest stable version; Git |
-| Linux | A C compiler, `pkg-config`, and the development files of ALSA and udev |
+| Linux | A C and C++ compiler, `pkg-config`, and the development files of ALSA and udev |
 | Windows | The Visual Studio C++ build tools |
 | macOS | The Xcode command line tools (`xcode-select --install`) |
 
