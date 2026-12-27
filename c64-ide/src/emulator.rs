@@ -104,6 +104,8 @@ const RTI: u8 = 0x40;
 /// Real time between two steps back while the rewind key is held.
 const REWIND_STEP_INTERVAL: Duration = Duration::from_millis(200);
 const PUBLISH_INTERVAL: Duration = Duration::from_millis(16);
+/// Part of a second (1/n) the machine may be away from the loop of its screen editor.
+const EDITOR_ABSENCE_PART: u64 = 5;
 /// Samples per second of a video recorded without a sound card.
 const RECORDING_SAMPLE_RATE: u32 = 48_000;
 /// Largest delay caught up, in cycles (a tenth of a second); beyond it, the
@@ -622,6 +624,8 @@ pub struct Snapshot {
     pub running: bool,
     /// Idle machine: never launched, or stopped (not just paused).
     pub idle: bool,
+    /// The machine waits for a line in its screen editor (BASIC prompt, `INPUT`).
+    pub editing: bool,
     pub cpu: CpuState,
     /// Raw RAM content.
     pub ram: Box<[u8; 0x10000]>,
@@ -726,6 +730,7 @@ impl Snapshot {
             version,
             running,
             idle: false,
+            editing: false,
             cpu: c64.cpu_state(),
             ram: c64.mem.ram.clone(),
             ram1: c64.mem.c128.as_ref().map(|c| c.ram1.clone()),
@@ -881,6 +886,8 @@ struct Worker {
     running: bool,
     /// Idle machine (see `Snapshot::idle`).
     idle: bool,
+    /// Last cycle where the machine was seen waiting for a key in its screen editor.
+    editor_seen: Option<u64>,
     version: u64,
     message: Option<(String, bool)>,
     /// Last published message and its number.
@@ -956,6 +963,7 @@ impl Worker {
             repaint,
             running: false,
             idle: true,
+            editor_seen: None,
             version: 0,
             message: None,
             last_message: None,
@@ -1216,6 +1224,15 @@ impl Worker {
         }
     }
 
+    /// The machine is in its screen editor. It leaves the loop that waits for a key for each
+    /// interrupt and each key typed: a short absence does not count.
+    fn is_editing(&self) -> bool {
+        let absence = u64::from(self.c64.timing().clock_hz) / EDITOR_ABSENCE_PART;
+        self.editor_seen
+            .and_then(|seen| self.c64.cpu.cycles.checked_sub(seen))
+            .is_some_and(|cycles| cycles <= absence)
+    }
+
     fn publish(&mut self) {
         self.version += 1;
         let mut snap = Snapshot::capture(&self.c64, self.version, self.running, None);
@@ -1234,6 +1251,7 @@ impl Worker {
             self.rewind.span(self.c64.cpu.cycles) as f64 / f64::from(timing.clock_hz);
         snap.rewinding = self.rewinding.is_some();
         snap.idle = self.idle && !self.running;
+        snap.editing = self.is_editing();
         snap.disk_name = self.disk_name.clone();
         snap.tape_name = self.tape_name.clone();
         if let (Some(c), Some(name)) = (&mut snap.cartridge, &self.cart_name) {
@@ -2541,6 +2559,9 @@ impl Worker {
                 }
                 self.last_was_return = last_was_return;
                 self.skip_first = false;
+                if self.c64.at_basic_prompt() {
+                    self.editor_seen = Some(self.c64.cpu.cycles);
+                }
                 self.flush_audio();
                 self.record_frame();
                 self.record_history();
@@ -3104,6 +3125,36 @@ mod tests {
             delay >= 10 && delay.is_multiple_of(2),
             "duration {delay} cs"
         );
+    }
+
+    #[test]
+    fn the_screen_editor_is_recognized() {
+        // A KERNAL reduced to the loop that waits for a key, and another one for BRK.
+        let mut kernal = vec![0u8; 0x2000];
+        kernal[..3].copy_from_slice(&[0x4c, 0x00, 0xe0]);
+        // Reset: no key waits in the buffer.
+        kernal[0x10..0x17].copy_from_slice(&[0xa9, 0x00, 0x85, 0xc6, 0x4c, 0xcd, 0xe5]);
+        kernal[0x5cd..0x5d0].copy_from_slice(&[0x4c, 0xcd, 0xe5]);
+        kernal[0x1ffc..].copy_from_slice(&[0x10, 0xe0, 0x00, 0xe0]);
+        let mut roms = Roms::default();
+        roms.set_kernal(kernal).unwrap();
+        let emu = Emulator::start(roms, || {});
+        let wait = |editing: bool| {
+            for _ in 0..1000 {
+                if emu.snapshot().editing == editing {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            false
+        };
+        emu.send(Command::Run);
+        assert!(wait(true), "editor not seen");
+        // A program runs: BRK leads to the other loop.
+        emu.send(Command::Pause);
+        emu.send(Command::SetRegister(Register::Pc, 0xc000));
+        emu.send(Command::Run);
+        assert!(wait(false), "still in the editor");
     }
 
     #[test]

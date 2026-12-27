@@ -329,7 +329,7 @@ Copy the datasette `Save the tape as...` / `TapeKey` path or the cartridge `Take
   that waits for the BASIC prompt has a cycle deadline (600 s disk, 1800 s tape).
 - `type_text` writes into the KERNAL keyboard buffer (max 10 chars); long strings use `type_long_text`.
 - Keys: while the screen has focus the IDE shortcuts are off except F10/F11 (stepping). Escape, F10, F11, F12 are
-  never valid joystick keys. Joystick keys are detected by logical key on press and released by physical key; the
+  never valid joystick keys. Joystick keys type while the machine is in its screen editor (`Snapshot::editing`, `Worker::is_editing` -> `KeyCapture::set_editing`). They are detected by logical key on press and released by physical key; the
   text event right after is swallowed (`skip_text`).
 - Keyboard queue timing is in emulated cycles; tests must tick the machine, not wall-clock.
 - EasyFlash flash contents and cartridge ROM are not in snapshots; restoring needs the same cartridge plugged in

@@ -136,7 +136,7 @@ What a program writes on a disk, a tape or an EasyFlash is kept in a file only w
   missing on a PC.
 - **Joysticks** on both ports, played with the PC keyboard, a gamepad or the on-screen stick,
   with autofire and, on the C64 and C128, a second button. Keys and gamepad controls are
-  configurable.
+  configurable. When BASIC waits for a line, the arrows move its cursor instead.
 - **1351 mouse, paddles and light pen** (C64 and C128), played with the PC mouse.
 - What is plugged into the ports is remembered for each project.
 

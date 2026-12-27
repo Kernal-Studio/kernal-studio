@@ -46,7 +46,8 @@
 //! With a joystick plugged in (port 1 or 2, chosen above the screen or in
 //! the 🕹 Joystick panel), its five keys (the arrows and right Ctrl by
 //! default, configurable in the Settings) give the directions and fire; they
-//! lose their usual role. The joystick state is read by
+//! lose their usual role, except while the machine waits for a line in its screen editor
+//! ([`KeyCapture::set_editing`]): the arrows then move its cursor. The joystick state is read by
 //! [`KeyCapture::joystick_bits`] and mixed with the other sources in
 //! [`crate::joystick::Mixer`].
 
@@ -256,6 +257,8 @@ pub struct KeyCapture {
     joystick_keys: Option<Vec<Key>>,
     /// Held joystick keys: physical key → bit.
     joystick_held: BTreeMap<Key, u8>,
+    /// The machine waits in its screen editor: the joystick keys keep their role.
+    editing: bool,
     /// The text that follows a joystick key must not be typed.
     skip_text: bool,
     /// The machine: the extra keys of a C128, C16 or Plus/4 are mapped.
@@ -281,7 +284,11 @@ impl KeyCapture {
                     self.modifiers = *m;
                     self.skip_text = false;
                     let id = physical_key.unwrap_or(*key);
-                    if *pressed && let Some(bit) = self.joystick_bit(*key) {
+                    // A key held since before the joystick had it stays a C64 key until released.
+                    if *pressed
+                        && !self.held.contains_key(&id)
+                        && let Some(bit) = self.joystick_bit(*key)
+                    {
                         self.joystick_held.insert(id, bit);
                         self.skip_text = true;
                         continue;
@@ -375,8 +382,11 @@ impl KeyCapture {
         }
     }
 
-    /// Joystick bit of a key, if the joystick is plugged in.
+    /// Joystick bit of a key, if the joystick is plugged in and not left aside for typing.
     fn joystick_bit(&self, key: Key) -> Option<u8> {
+        if self.editing {
+            return None;
+        }
         let keys = self.joystick_keys.as_ref()?;
         let i = keys.iter().position(|&k| k == key)?;
         Some(crate::joystick::ACTIONS[i].0)
@@ -389,6 +399,15 @@ impl KeyCapture {
             self.joystick_keys = keys.map(<[Key]>::to_vec);
             self.joystick_held.clear();
         }
+    }
+
+    /// Whether the machine waits for a line in its screen editor: the joystick keys then type.
+    /// Those held at that moment are released.
+    pub fn set_editing(&mut self, editing: bool) {
+        if editing && !self.editing {
+            self.joystick_held.clear();
+        }
+        self.editing = editing;
     }
 
     /// The machine whose extra keys are mapped.
@@ -417,6 +436,7 @@ impl KeyCapture {
         *self = Self {
             joystick_keys: self.joystick_keys.take(),
             machine: self.machine,
+            editing: self.editing,
             layout: std::mem::take(&mut self.layout),
             ..Self::default()
         };
@@ -779,6 +799,32 @@ mod tests {
             Modifiers::NONE,
         );
         assert!(matches!(&cmds[0], KeyCommand::Held { keys, .. } if keys == &[C64Key::CursorDown]));
+    }
+
+    #[test]
+    fn joystick_keys_move_the_cursor_in_the_screen_editor() {
+        use crate::joystick::{DEFAULT_KEYS, UP};
+        let up = |pressed| [key(Key::ArrowUp, Key::ArrowUp, pressed)];
+        let cursor = |cmds: &[KeyCommand]| {
+            matches!(cmds, [KeyCommand::Held { keys, shift: Some(true) }]
+                if keys == &[C64Key::CursorDown])
+        };
+        let mut kc = KeyCapture::default();
+        kc.set_joystick_keys(Some(&DEFAULT_KEYS));
+        kc.set_editing(true);
+        assert!(cursor(&kc.update(&up(true), Modifiers::NONE)));
+        assert_eq!(kc.joystick_bits(), 0);
+        // A program starts while the key is held, and the PC repeats it: still the cursor.
+        kc.set_editing(false);
+        assert!(kc.update(&up(true), Modifiers::NONE).is_empty());
+        assert_eq!(kc.joystick_bits(), 0);
+        let cmds = kc.update(&up(false), Modifiers::NONE);
+        assert!(matches!(&cmds[..], [KeyCommand::Held { keys, .. }] if keys.is_empty()));
+        // The next press is for the joystick, released when the program ends.
+        kc.update(&up(true), Modifiers::NONE);
+        assert_eq!(kc.joystick_bits(), UP);
+        kc.set_editing(true);
+        assert_eq!(kc.joystick_bits(), 0);
     }
 
     #[test]
