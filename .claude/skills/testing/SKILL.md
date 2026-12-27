@@ -18,9 +18,10 @@ description: How Kernal Studio is tested, checked and packaged - unit tests, the
 | `tests/tests/vsf.rs` | VICE snapshots (decision 0014): `dump`/`undump` through the monitor, VICE snapshot loaded here and ours loaded in VICE, then `compare` in lockstep (PAL, NTSC). Ignored `vsf_probe` (many VICE snapshots, to read its tables) and `vsf_pairs` (`VSF_NTSC=1` for NTSC) writes both snapshots at the same instants for a field-by-field diff. |
 | `tests/src/bin/` | `vice_captures` (take VICE reference PNGs, opens a window → Xvfb), `vice_frames`, `vice_trace` (both take `--ntsc` and `--sid 6581|8580`; `vice_frames` also `--new-vic`, `--skip K` and `--dump START LENGTH`; `--plus4`/`--c16` run xplus4, `vice_trace` adds `--catch-up`, `--keep-going`, `--traces`, `vice_frames` accepts `boot` and the `TED_PROGRAMS` names; `vice_captures` captures the TED programs with xplus4), `vice_audio` (sound against VICE's WAV, decision 0010; see skill `improve-emulation`). `tests/tests/vice_traces.rs::sid_programs_match_vice_on_both_models` traces `sid/sid_osc`, `sid_env_write` and `sid_combined` on both SID models. `tests/tests/vice_traces.rs::light_pen_matches_vice_on_both_generations` traces `vic/lightpen.asm` on both generations; `vic/grey_dots.asm` is checked by hand with `vice_frames --new-vic` (no capture). |
 | `tests/tests/*.rs` | `kernal_boot`, `vic_screen`, `vic_modes`, `cia_programs`, `keyboard`, `snapshots`, `drive`, `datasette`, `cartridge`, `basic_programs`, `basic_35` (BASIC 3.5 against the Plus/4 ROM), `build_and_run`, `builtin_assembler`, `dormann`, `vice_traces`, `vsf`, `c128` (boot, BASIC 7.0, VDC, 2 MHz; ignored `boot_matches_x128`), `ted` (C16, Plus/4, 1551, tape). |
+| `tests/src/programs.rs`, `open_roms.rs`, `tests/tests/open_roms.rs` | Checks of the test programs shared by the Commodore ROMs (`vic_modes`, `cia_programs`, `snapshots`) and Open ROMs. `open_roms.rs` needs only `../test-resources` (or `C64_TEST_RESOURCES`: then a missing file fails instead of being skipped, as in CI): ROMs in `open-roms/`, assembled programs in `programs/`, pictures in `vice-captures/open-roms/`. `splits` is left out. |
 | Tests driven by the environment | Do nothing, without `SKIPPED`, when unset: `C64_TEST_CRT` (+ `_SECONDS`), `C64_TEST_CRT_PROGRAM` (+ `C64_TEST_CRT_PRG`, `C64_TEST_CRT_REFERENCE`) in `cartridge`, `C64_TEST_DISK` (+ `_SECONDS`) in `drive`. |
 | `tests/fixtures/asm/` | KickAss test programs: `vic/` (one per VIC-II effect, `common.asm` shared), `cia/`, `sid/`, `ted/`, `tape/`, `builtin/` (built-in assembler cases), `lib/`, `hello.asm`, `broken.asm`, `machine.asm`. |
-| `../test-resources/` | Sibling checkout of github.com/Kernal-Studio/test-resources (Dormann binary, VICE captures, `vice-drive/`, `vice-carts/`), pinned by `COMMIT` in `c64-ide/src/test_resources.rs` and the checksums in `c64-ide/src/assets/test-resources.sha256`; installed by Settings > Tools > VICE and tests into `<user config>/test-resources`. Its captures lack the newest programs (`mode_switch`, `xscroll_switch`, `reg_switch`, `cia_sdr`, `tape_motor`, `disk_errors`, `ted_*`): their tests are skipped with it alone. |
+| `../test-resources/` | Sibling checkout of github.com/Kernal-Studio/test-resources (Dormann binary, VICE captures, `vice-drive/`, `vice-carts/`), pinned by `COMMIT` in `c64-ide/src/test_resources.rs` and the checksums in `c64-ide/src/assets/test-resources.sha256`; installed by Settings > Tools > VICE and tests into `<user config>/test-resources`. Its captures lack the newest programs (`tape_motor`, `disk_errors`, `ted_*`): their tests are skipped with it alone. |
 | `../docs/manuals/` | Sources of the public documentation packs. `c64-docs/tests/public_packs.rs` (every manual builds, languages agree, the 6510 set matches the disassembler and the CPU cycles) and `c64-ide` `help_topic::every_lexer_word_has_help` read them and print `SKIPPED` when the folder is absent (as in CI). |
 | `../__tests__/Sprite/` | A sample project (sprites, music, `.c64/`) handy for GUI checks. |
 
@@ -36,7 +37,8 @@ passes**: after running, grep the output, and say which tests really ran.
 cargo test -p c64-tests -- --nocapture 2>&1 | grep -E 'SKIPPED|test result'
 ```
 
-CI has no `c64.toml`: there, only unit tests and the skip paths run.
+CI has no `c64.toml`: there, only the unit tests, `open_roms` and `dormann` run, with the test
+resources at `COMMIT` of `c64-ide/src/test_resources.rs`; the others are skipped.
 
 ## Commands
 
@@ -78,6 +80,9 @@ GUI. For IDE logic, keep the logic in a GUI-free function and test that (e.g. `f
    `reg_switch` (decision 0008).
 3. Take the reference under Xvfb: `DISPLAY=:99 cargo run -p c64-tests --bin vice_captures <name>`
    (writes into `[tests] vice_references`).
+   Then the same with Open ROMs, which also stores the assembled program (also after any change of the
+   source, else `assembled_programs_are_up_to_date` fails): `vice_captures --open-roms <name>`, writes into
+   `../test-resources`; add the program to the list of `tests/tests/open_roms.rs`.
 4. On mismatch `vic_modes` writes `<name>-ours.png` and `<name>-diff.png` under
    `target/vic-tests/`. CIA results are compared as screen text read back from the capture.
 5. Captures are published in the test-resources repository; updating them means

@@ -107,7 +107,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
-Many tests need files that are not in the repository. **A test that lacks one prints `SKIPPED` and
+The VIC-II, CIA, snapshot and 6502 tests need no Commodore ROM: clone
+[test-resources](https://github.com/Kernal-Studio/test-resources) next to this repository, and they
+run with Open ROMs, as in the CI.
+
+Many other tests need files that are not in the repository. **A test that lacks one prints `SKIPPED` and
 passes.** To run them, copy [c64.example.toml](c64.example.toml) to `c64.toml` at the root of the
 repository (it is not versioned) and set the paths:
 

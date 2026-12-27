@@ -38,7 +38,7 @@ The method to find and fix a difference is in the `improve-emulation` skill.
 
 ### Reference captures
 
-Made by `vice_captures`, or by hand for the start screen:
+Made by `vice_captures` (`--open-roms` for those taken with Open ROMs), or by hand for the start screen:
 
 ```
 x64sc -default -model c64 -pal +sound -VICIIfilter 0 -VICIIborders 0 \
@@ -62,6 +62,24 @@ never part of this one.
 - `ureq` (blocking, rustls) in a thread: the IDE needs no async runtime for a few files.
 
 A test whose files or ROMs are missing prints `SKIPPED` and passes.
+
+### Tests for everybody, with Open ROMs
+
+The Commodore ROMs and Kick Assembler cannot be given to the CI nor to contributors. The test
+resources have [Open ROMs](https://github.com/MEGA65/open-roms) (LGPL), a free replacement of the
+C64 ROMs, with the test programs already assembled and the pictures VICE takes with these ROMs.
+`tests/tests/open_roms.rs` runs with them the VIC-II and CIA programs, the snapshots and warp, in
+addition to the same tests with the Commodore ROMs.
+
+- The files are found in `../test-resources`, or in the folder named by `C64_TEST_RESOURCES`. When this
+  variable is set, a missing file is a failure and not a skipped test: the CI sets it, and
+  downloads the resources at the commit the IDE contains.
+- Open ROMs waits for a key at another address than the Commodore KERNAL. Only the tests know:
+  they look for `READY.` on the screen. The IDE does not offer these ROMs.
+- With Kick Assembler configured, a test checks that the assembled programs match their sources.
+- `splits` is left out: with these ROMs, VICE does not always give the same picture.
+- Still only with the Commodore ROMs: BASIC and KERNAL compared with the original ones, the datasette, the
+  1541, the C128, the C16 and the Plus/4.
 
 ## Result
 

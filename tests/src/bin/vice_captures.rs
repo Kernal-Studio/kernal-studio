@@ -10,13 +10,19 @@
 //! 288). `ted_tape_save` is not a picture: `xplus4` records on a blank tape
 //! what `SAVE` writes, to `<folder>/ted_tape_save.tap` (its text monitor
 //! presses RECORD).
+//!
+//! `cargo run -p c64-tests --bin vice_captures -- --open-roms [name…]`
+//!
+//! The same with Open ROMs for the programs that the tests run with them, in the test
+//! resources (`../test-resources` or `C64_TEST_RESOURCES`): the programs go to `programs/`, the
+//! pictures to `vice-captures/open-roms/`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use c64_tests::{
     CIA_PROGRAMS, TAPE_PROGRAMS, TED_PROGRAMS, VIC_PROGRAMS, build_vic_program, error_disk,
-    kickass, load_config, test_tape,
+    kickass, load_config, open_roms, test_tape,
 };
 
 /// Cycles before the capture: boot, load, a few frames.
@@ -27,6 +33,9 @@ const TAPE_LIMIT_CYCLES: &str = "90000000";
 const DISK_LIMIT_CYCLES: &str = "150000000";
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--open-roms") {
+        return capture_with_open_roms(&std::env::args().skip(2).collect::<Vec<_>>());
+    }
     let cfg = load_config();
     let (Some(vice), Some(dir)) = (cfg.tests.vice, cfg.tests.vice_references) else {
         eprintln!("[tests] vice and [tests] vice_references are required in c64.toml.");
@@ -86,6 +95,29 @@ fn main() {
             Some((k, b)) => record_ted_tape(&vice.with_file_name("xplus4"), k, b, &dir),
             None => eprintln!("ted_tape_save: plus4_kernal and plus4_basic are required."),
         }
+    }
+}
+
+fn capture_with_open_roms(wanted: &[String]) {
+    let (Some(vice), Some(ka), Some(resources)) =
+        (load_config().tests.vice, kickass(), open_roms::resources())
+    else {
+        eprintln!("[tests] vice, [kickass] jar and the test resources are required.");
+        std::process::exit(2);
+    };
+    let roms = open_roms::rom_paths(&resources);
+    let programs = resources.join(open_roms::PROGRAMS);
+    let captures = resources.join(open_roms::CAPTURES);
+    std::fs::create_dir_all(&programs).unwrap();
+    std::fs::create_dir_all(&captures).unwrap();
+    let chosen = |name: &str| wanted.is_empty() || wanted.iter().any(|w| w == name);
+    for name in open_roms::assembled_programs().filter(|n| chosen(n)) {
+        let prg = build_vic_program(&ka, name);
+        std::fs::copy(&prg, programs.join(format!("{name}.prg"))).unwrap();
+    }
+    for name in open_roms::captured_programs().filter(|n| chosen(n)) {
+        let prg = programs.join(format!("{name}.prg"));
+        capture(&vice, &roms, name, &prg, LIMIT_CYCLES, &captures);
     }
 }
 
