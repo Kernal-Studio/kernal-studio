@@ -77,6 +77,19 @@ with the program. Each package has them next to the licence of OpenH264, in
 - `packaging/linux/install.sh` installs a program built on the same machine from its sources: nothing is
   distributed, so it does not install these files.
 
+### Licences of the system libraries in the AppImage
+
+- **One folder per package of AlmaLinux** in `usr/share/licenses`, filled by `build.sh`. `rpm -q
+  --licensefiles` is not enough: the X libraries mark their `COPYING` as documentation, and libstdc++,
+  libxkbcommon-x11 and libX11-xcb leave theirs to another package of the same sources (libgcc,
+  libxkbcommon, libX11-common). libxcb has none in AlmaLinux: the text of its sources is in
+  `packaging/linux/appimage/licenses`.
+- **A library without a licence stops the packaging**, instead of being left out silently.
+- **The static runtime contains other projects**: libfuse (LGPL 2.1), squashfuse, zstd, zlib, musl and
+  mimalloc, which its own list leaves out. Their texts, from the sources of the versions it was built
+  with, are in `licenses/runtime-<version>` and go to `usr/share/licenses/appimage-runtime`. A new
+  version of the runtime stops the packaging until its folder exists.
+
 ### CI and releases
 
 - `.github/workflows/manual.yml`: what a pull request makes out of date in the manual, as a warning
