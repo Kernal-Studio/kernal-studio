@@ -34,7 +34,7 @@ them: branch from `develop`, then a pull request to `develop`. Only `release/vX.
      | none | Other changes | PATCH |
 
 6. **CI** (`.github/workflows/ci.yml`): formatting, clippy and tests on the three systems, on each push to
-   the pull request. No package is built. When `Cargo.lock`, a `Cargo.toml` or `deny.toml` changes, `dependencies.yml` runs `cargo deny check`
+   the pull request, and on `develop` after a merge, which fills the cache the pull requests read. No package is built. When `Cargo.lock`, a `Cargo.toml` or `deny.toml` changes, `dependencies.yml` runs `cargo deny check`
    (vulnerabilities, licences; decision 0053). `manual.yml` only warns about the pages of the manual to look at (skill `user-manual`). Fix what is red; rerun a job only when its runner failed.
 7. **Merge**, when the user asks for it: `gh pr merge <n> --merge --delete-branch`. Always a merge commit,
    never a squash or a rebase: `packaging/release.py` finds what a release contains from them.

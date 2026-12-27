@@ -53,7 +53,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
 ```
 
-CI (`.github/workflows/ci.yml`, pull requests or by hand, Linux/Windows/macOS): `cargo fmt --all --check`
+CI (`.github/workflows/ci.yml`, pull requests, pushes to `develop` or by hand, Linux/Windows/macOS): `cargo fmt --all --check`
 (Linux), `cargo clippy --workspace --all-targets --locked -- -D warnings`,
 `cargo test --workspace --locked --no-fail-fast`. So before saying a change is done: fmt,
 clippy with `-D warnings`, tests. Code under `#[cfg(windows)]`/`#[cfg(target_os = "macos")]`

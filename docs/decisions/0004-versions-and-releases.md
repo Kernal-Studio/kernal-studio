@@ -67,7 +67,8 @@ offers to restart, with the usual question about unsaved files.
   (the `flow` job of the CI checks it). `.githooks/` refuses direct commits and pushes locally.
 - Pull requests are merged with a merge commit, never squashed or rebased: `master` and
   `develop` keep a common history, and the changelog finds each pull request from its merge.
-- The CI tests every pull request. Packages are only built from `master`, or by hand to try
+- The CI tests every pull request, and `develop` after each merge: only `develop` saves the build
+  cache, which every pull request to it reads. Packages are only built from `master`, or by hand to try
   them.
 
 ### Publishing a release
