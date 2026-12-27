@@ -608,6 +608,11 @@ impl Default for PointerDevices {
 }
 
 impl PointerDevices {
+    /// A new machine, with nothing plugged in: everything is sent again.
+    pub fn forget_sent(&mut self) {
+        self.sent = [None; 2];
+    }
+
     /// Value of paddle 1 of a port (1 or 2), also turned by its on-screen
     /// paddle.
     pub fn paddle_mut(&mut self, port: u8) -> &mut u8 {

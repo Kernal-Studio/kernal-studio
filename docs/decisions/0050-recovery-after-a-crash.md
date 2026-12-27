@@ -17,9 +17,16 @@
 - **A crash writes its message and backtrace** to `crash.log`, next to `c64.toml`
   (`c64-ide/src/crash.rs`), for every thread. Help ▸ About copies the last report. Nothing is sent.
   Beyond 256 KB, the log starts afresh.
+- **A crash of the emulator leaves the IDE open.** Its thread tells its panic to the interface,
+  which shows a bar under the toolbar until a new machine is started: a bar and not a dialog,
+  since the text can still be edited and saved. The last state stays in the panels, as if paused.
+- **The new machine is stopped, with the same settings and breakpoints**: those of the project and
+  of `c64.toml`, the video standard, warp and drive 8 as they were. What the machine held is not
+  put back (program, disk, tape, cartridge): it may be what made it crash.
 
 ## Limits
 
 - The last two seconds may be lost.
+- Without a project, the quick snapshots, kept in the memory of the emulator, are lost with it.
 - An end forced by the system (memory, power) leaves no report, but the work is recovered.
 - On a disk without file locks, nothing is kept safe: the status bar says so.

@@ -478,6 +478,12 @@
 "Copy the last crash report" = "Copier le dernier rapport de plantage"
 "For a bug report. All of them: {path}" = "Pour signaler un problème. Tous les rapports : {path}"
 
+# app/debug.rs: the emulator crashed (decision 0050)
+"The emulator stopped because of an internal error." = "L'émulateur s'est arrêté à cause d'une erreur interne."
+"Start a new machine" = "Démarrer une nouvelle machine"
+"Same settings and breakpoints. The program in memory, the disk, the tape and the cartridge are lost." = "Mêmes réglages et points d'arrêt. Le programme en mémoire, la disquette, la cassette et la cartouche sont perdus."
+"New machine ready." = "Nouvelle machine prête."
+
 # recovery.rs (decision 0050)
 "Unsaved changes cannot be kept safe: {error}" = "Les modifications non enregistrées ne peuvent pas être protégées : {error}"
 "Unsaved changes restored. Save the files to keep them." = "Modifications restaurées. Enregistrer les fichiers pour les garder."
