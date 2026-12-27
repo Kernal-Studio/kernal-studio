@@ -4,10 +4,8 @@
 //! `cargo run -p c64-tests --bin vice_captures`). Skipped without KickAss,
 //! ROMs or captures.
 
-use c64_tests::{
-    boot_c64, kickass, load_config, read_png_rgb, screen_codes_from_capture, screen_text,
-    vic_program,
-};
+use c64_tests::programs::same_text_as_vice;
+use c64_tests::{boot_c64, kickass, load_config, vic_program};
 
 const PAL_CLOCK_HZ: u32 = c64_core::Timing::PAL.clock_hz;
 
@@ -30,25 +28,7 @@ fn check(name: &str) {
     let chargen = std::fs::read(cfg.roms.chargen.unwrap()).unwrap();
     let prg = vic_program(&ka, name);
     assert!(c64.run_until_basic_ready(5 * PAL_CLOCK_HZ as u64));
-    c64.load_and_launch(&prg).unwrap();
-    c64.run_for(5 * PAL_CLOCK_HZ as u64);
-
-    let (_, _, rgb) = read_png_rgb(&reference);
-    let theirs = screen_text(&screen_codes_from_capture(&rgb, &chargen));
-    let ours = screen_text(
-        &c64.mem.ram[0x0400..0x07e8]
-            .iter()
-            .map(|&c| Some(c))
-            .collect::<Vec<_>>(),
-    );
-    if ours != theirs {
-        let mut report = String::new();
-        for (i, (a, b)) in ours.lines().zip(theirs.lines()).enumerate() {
-            let mark = if a == b { "  " } else { "≠ " };
-            report.push_str(&format!("{mark}{i:2} ours: {a}\n   {i:2} VICE: {b}\n"));
-        }
-        panic!("{name}: the screen differs from VICE\n{report}");
-    }
+    same_text_as_vice(&mut c64, name, &prg, &reference, &chargen);
 }
 
 macro_rules! cia_tests {

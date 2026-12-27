@@ -8,6 +8,6 @@ pub mod watch;
 
 pub use disasm::{Instruction, Mode, disassemble, opcode_info};
 pub use expr::{Expr, Registers};
-pub use screen::{PALETTE, petscii_to_screen_code, screen_code_to_char};
+pub use screen::{PALETTE, from_simple_palette, petscii_to_screen_code, screen_code_to_char};
 pub use symbols::SymbolTable;
 pub use watch::{WatchValue, eval_watch};

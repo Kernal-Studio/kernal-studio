@@ -194,6 +194,7 @@ impl Picture {
 
 /// The source (first of each pair) whose C64 colour (second) is nearest.
 pub fn nearest(rgb: [u8; 3], colors: &[(u8, u8)]) -> u8 {
+    let rgb = c64_debug::from_simple_palette(rgb);
     let distance = |c: u8| {
         let p = c64_debug::PALETTE[(c & 15) as usize];
         (0..3)
@@ -210,6 +211,17 @@ pub fn nearest(rgb: [u8; 3], colors: &[(u8, u8)]) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn colors_of_older_pictures_are_recognized() {
+        let all: Vec<(u8, u8)> = (0..16).map(|c| (c, c)).collect();
+        // Cyan and orange of the simplified table, nearer to white and light red.
+        assert_eq!(nearest([0xaa, 0xff, 0xee], &all), 3);
+        assert_eq!(nearest([0xdd, 0x88, 0x55], &all), 8);
+        for (i, &rgb) in c64_debug::PALETTE.iter().enumerate() {
+            assert_eq!(usize::from(nearest(rgb, &all)), i);
+        }
+    }
 
     #[test]
     fn copy_place_and_clipboard_text() {

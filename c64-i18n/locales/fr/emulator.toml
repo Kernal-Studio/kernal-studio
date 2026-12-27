@@ -36,6 +36,9 @@
 "audio playback: {error}" = "lecture audio : {error}"
 
 # video.rs
+"MP4 with sound, {width} × {height}…" = "MP4 avec le son, {width} × {height}…"
+"Animated GIF without sound, {width} × {height}…" = "GIF animé sans le son, {width} × {height}…"
+"nothing was recorded" = "rien n'a été enregistré"
 "Cannot create {path}: {error}" = "Création de {path} impossible : {error}"
 "unexpected error while writing the file" = "erreur inattendue lors de l'écriture du fichier"
 
@@ -210,6 +213,7 @@
 "Empty stack." = "Pile vide."
 "Record a video of the screen" = "Enregistrer une vidéo de l'écran"
 "Animated GIF" = "GIF animé"
+"MP4 video" = "Vidéo MP4"
 "Recording video to {path}. Pausing the emulation also pauses the recording." = "Enregistrement vidéo vers {path}. La mise en pause de l'émulation suspend aussi l'enregistrement."
 "Cannot record: {error}" = "Enregistrement impossible : {error}"
 "Video saved: {path} ({seconds} s, {size} KB)." = "Vidéo enregistrée : {path} ({seconds} s, {size} Ko)."
@@ -220,7 +224,6 @@
 "Recording to {path}" = "Enregistrement vers {path}"
 "Finalising the video…" = "Finalisation de la vidéo…"
 "Other captures" = "Autres captures"
-"Animated GIF, {width} × {height}, {fps} frames per second" = "GIF animé, {width} × {height}, {fps} images par seconde"
 "Keyboard connected to the {machine} — click outside the screen to release it" = "Clavier relié au {machine} — cliquer hors de l'écran pour le libérer"
 "Click the screen to use the {machine} keyboard" = "Cliquer sur l'écran pour utiliser le clavier du {machine}"
 "Joystick:" = "Manette :"

@@ -136,7 +136,7 @@ What a program writes on a disk, a tape or an EasyFlash is kept in a file only w
   missing on a PC.
 - **Joysticks** on both ports, played with the PC keyboard, a gamepad or the on-screen stick,
   with autofire and, on the C64 and C128, a second button. Keys and gamepad controls are
-  configurable.
+  configurable. When BASIC waits for a line, the arrows move its cursor instead.
 - **1351 mouse, paddles and light pen** (C64 and C128), played with the PC mouse.
 - What is plugged into the ports is remembered for each project.
 
@@ -151,7 +151,8 @@ What a program writes on a disk, a tape or an EasyFlash is kept in a file only w
   adjustable in the settings. Screenshots and videos keep the plain picture.
 - **Full screen** of the emulated screen alone.
 - **Screenshot** as PNG.
-- **Video** of the screen as an animated GIF, without sound.
+- **Video** of the screen with its sound, as MP4 (H.264 and AAC), 768 × 544 or 1536 × 1088; or as
+  an animated GIF, without sound.
 
 ## Debugger
 

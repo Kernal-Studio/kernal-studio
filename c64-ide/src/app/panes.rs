@@ -21,11 +21,12 @@ impl IdeApp {
                 };
                 let min = if across { 120.0 } else { 60.0 };
                 let max = (avail - rest).max(min);
-                // The screen keeps its proportions (384 × 272 on PAL, plus
-                // its two rows of controls); the others share the room.
+                // The screen keeps its proportions (plus its two rows of
+                // controls); the others share the room.
                 let default = if pane == Pane::Screen && !across {
                     let t = self.emu.snapshot().timing;
-                    ui.available_width() * t.frame_height as f32 / t.frame_width as f32 + 80.0
+                    let width = t.frame_width as f32 * t.pixel_aspect();
+                    ui.available_width() * t.frame_height as f32 / width + 80.0
                 } else {
                     avail / (n - i) as f32
                 };

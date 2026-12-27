@@ -104,6 +104,10 @@ const RTI: u8 = 0x40;
 /// Real time between two steps back while the rewind key is held.
 const REWIND_STEP_INTERVAL: Duration = Duration::from_millis(200);
 const PUBLISH_INTERVAL: Duration = Duration::from_millis(16);
+/// Part of a second (1/n) the machine may be away from the loop of its screen editor.
+const EDITOR_ABSENCE_PART: u64 = 5;
+/// Samples per second of a video recorded without a sound card.
+const RECORDING_SAMPLE_RATE: u32 = 48_000;
 /// Largest delay caught up, in cycles (a tenth of a second); beyond it, the
 /// clock is resynced (machine too slow).
 fn max_lag_cycles(timing: &Timing) -> u64 {
@@ -620,6 +624,8 @@ pub struct Snapshot {
     pub running: bool,
     /// Idle machine: never launched, or stopped (not just paused).
     pub idle: bool,
+    /// The machine waits for a line in its screen editor (BASIC prompt, `INPUT`).
+    pub editing: bool,
     pub cpu: CpuState,
     /// Raw RAM content.
     pub ram: Box<[u8; 0x10000]>,
@@ -724,6 +730,7 @@ impl Snapshot {
             version,
             running,
             idle: false,
+            editing: false,
             cpu: c64.cpu_state(),
             ram: c64.mem.ram.clone(),
             ram1: c64.mem.c128.as_ref().map(|c| c.ram1.clone()),
@@ -879,6 +886,8 @@ struct Worker {
     running: bool,
     /// Idle machine (see `Snapshot::idle`).
     idle: bool,
+    /// Last cycle where the machine was seen waiting for a key in its screen editor.
+    editor_seen: Option<u64>,
     version: u64,
     message: Option<(String, bool)>,
     /// Last published message and its number.
@@ -917,6 +926,10 @@ struct Worker {
     rewinding: Option<(bool, Instant)>,
     /// Video recording in progress and number of the last frame sent.
     recorder: Option<crate::video::FrameSink>,
+    /// Sound of the recording since its last frame.
+    recorded_sound: Vec<f32>,
+    /// Samples per second made by the sound chip (0: none).
+    sample_rate: u32,
     recorded_frame: u64,
     disk_name: Option<String>,
     tape_name: Option<String>,
@@ -950,6 +963,7 @@ impl Worker {
             repaint,
             running: false,
             idle: true,
+            editor_seen: None,
             version: 0,
             message: None,
             last_message: None,
@@ -975,6 +989,8 @@ impl Worker {
             rewind: crate::rewind::History::default(),
             rewinding: None,
             recorder: None,
+            recorded_sound: Vec::new(),
+            sample_rate: 0,
             recorded_frame: 0,
             disk_name: None,
             tape_name: None,
@@ -999,10 +1015,28 @@ impl Worker {
             return;
         }
         self.recorded_frame = count;
-        if sink.send(self.c64.mem.frame().to_vec()).is_err() {
+        let capture = crate::video::Capture {
+            frame: self.c64.mem.frame().to_vec(),
+            samples: std::mem::take(&mut self.recorded_sound),
+            rate: self.sample_rate,
+        };
+        if sink.send(capture).is_err() {
             // The writer thread stopped (error): the interface reports
             // it.
             self.recorder = None;
+        }
+    }
+
+    /// Makes the sound the sound card takes or, without one, the sound a recording needs.
+    fn update_sample_rate(&mut self) {
+        let rate = match (&self.audio, &self.recorder) {
+            (Some(sink), _) => sink.sample_rate,
+            (None, Some(_)) => RECORDING_SAMPLE_RATE,
+            (None, None) => 0,
+        };
+        if rate != self.sample_rate {
+            self.sample_rate = rate;
+            self.c64.mem.set_sample_rate(rate);
         }
     }
 
@@ -1174,9 +1208,13 @@ impl Worker {
         }
     }
 
-    /// Sends what the SID produced to the sound card.
+    /// Sends what the SID produced to the sound card, and to the video recording: that one
+    /// also when the sound is muted, which is only for the ears.
     fn flush_audio(&mut self) {
         let samples = self.c64.mem.take_samples();
+        if self.recorder.is_some() {
+            self.recorded_sound.extend(&samples);
+        }
         // In warp, the sound would come faster than it is played: dropped.
         if let Some(sink) = &self.audio
             && !self.muted
@@ -1184,6 +1222,15 @@ impl Worker {
         {
             sink.push(&samples);
         }
+    }
+
+    /// The machine is in its screen editor. It leaves the loop that waits for a key for each
+    /// interrupt and each key typed: a short absence does not count.
+    fn is_editing(&self) -> bool {
+        let absence = u64::from(self.c64.timing().clock_hz) / EDITOR_ABSENCE_PART;
+        self.editor_seen
+            .and_then(|seen| self.c64.cpu.cycles.checked_sub(seen))
+            .is_some_and(|cycles| cycles <= absence)
     }
 
     fn publish(&mut self) {
@@ -1204,6 +1251,7 @@ impl Worker {
             self.rewind.span(self.c64.cpu.cycles) as f64 / f64::from(timing.clock_hz);
         snap.rewinding = self.rewinding.is_some();
         snap.idle = self.idle && !self.running;
+        snap.editing = self.is_editing();
         snap.disk_name = self.disk_name.clone();
         snap.tape_name = self.tape_name.clone();
         if let (Some(c), Some(name)) = (&mut snap.cartridge, &self.cart_name) {
@@ -2030,9 +2078,8 @@ impl Worker {
             Command::LightPen(at) => self.c64.mem.vic.set_pen(at),
             Command::VicModel(model) => self.c64.set_vic_model(model),
             Command::Audio(sink) => {
-                let rate = sink.as_ref().map_or(0, |s| s.sample_rate);
-                self.c64.mem.set_sample_rate(rate);
                 self.audio = sink;
+                self.update_sample_rate();
             }
             Command::Mute(muted) => {
                 self.muted = muted;
@@ -2315,6 +2362,8 @@ impl Worker {
             }
             Command::Record(sink) => {
                 self.recorder = sink;
+                self.recorded_sound.clear();
+                self.update_sample_rate();
                 // The first frame is the one on screen.
                 self.recorded_frame = self.c64.mem.frame_count().wrapping_sub(1);
             }
@@ -2510,6 +2559,9 @@ impl Worker {
                 }
                 self.last_was_return = last_was_return;
                 self.skip_first = false;
+                if self.c64.at_basic_prompt() {
+                    self.editor_seen = Some(self.c64.cpu.cycles);
+                }
                 self.flush_audio();
                 self.record_frame();
                 self.record_history();
@@ -3007,7 +3059,7 @@ mod tests {
         emu.send(Command::Record(None));
         // The channel closes when Record(None) is handled, after the pause
         // is published: the snapshot has the final count.
-        let frames: Vec<Vec<u8>> = rx.iter().collect();
+        let frames: Vec<Vec<u8>> = rx.iter().map(|c| c.frame).collect();
         let snap = emu.snapshot();
         // The frame shown at the start, then each finished frame.
         let produced = snap.frame_count - start.frame_count;
@@ -3038,7 +3090,7 @@ mod tests {
         assert!(message.starts_with("C64 switched to NTSC."), "{message}");
         assert!(message.contains("recording stopped"), "{message}");
         // The channel is closed: only the frame of the PAL machine came.
-        let frames: Vec<Vec<u8>> = rx.iter().collect();
+        let frames: Vec<Vec<u8>> = rx.iter().map(|c| c.frame).collect();
         assert!(frames.iter().all(|f| f.len() == 384 * 272));
     }
 
@@ -3047,9 +3099,13 @@ mod tests {
         let path =
             std::env::temp_dir().join(format!("kernal-studio-video-{}.gif", std::process::id()));
         let emu = Emulator::start(Roms::default(), || {});
-        let (rec, sink) =
-            crate::video::Recording::start_gif(&path, c64_core::Machine::C64, &Timing::PAL)
-                .unwrap();
+        let (rec, sink) = crate::video::Recording::start(
+            &path,
+            crate::video::Format::Gif,
+            c64_core::Machine::C64,
+            &Timing::PAL,
+        )
+        .unwrap();
         emu.send(Command::Record(Some(sink)));
         emu.send(Command::Run);
         std::thread::sleep(Duration::from_millis(200));
@@ -3068,6 +3124,90 @@ mod tests {
         assert!(
             delay >= 10 && delay.is_multiple_of(2),
             "duration {delay} cs"
+        );
+    }
+
+    #[test]
+    fn the_screen_editor_is_recognized() {
+        // A KERNAL reduced to the loop that waits for a key, and another one for BRK.
+        let mut kernal = vec![0u8; 0x2000];
+        kernal[..3].copy_from_slice(&[0x4c, 0x00, 0xe0]);
+        // Reset: no key waits in the buffer.
+        kernal[0x10..0x17].copy_from_slice(&[0xa9, 0x00, 0x85, 0xc6, 0x4c, 0xcd, 0xe5]);
+        kernal[0x5cd..0x5d0].copy_from_slice(&[0x4c, 0xcd, 0xe5]);
+        kernal[0x1ffc..].copy_from_slice(&[0x10, 0xe0, 0x00, 0xe0]);
+        let mut roms = Roms::default();
+        roms.set_kernal(kernal).unwrap();
+        let emu = Emulator::start(roms, || {});
+        let wait = |editing: bool| {
+            for _ in 0..1000 {
+                if emu.snapshot().editing == editing {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            false
+        };
+        emu.send(Command::Run);
+        assert!(wait(true), "editor not seen");
+        // A program runs: BRK leads to the other loop.
+        emu.send(Command::Pause);
+        emu.send(Command::SetRegister(Register::Pc, 0xc000));
+        emu.send(Command::Run);
+        assert!(wait(false), "still in the editor");
+    }
+
+    #[test]
+    fn recording_writes_an_mp4() {
+        let path =
+            std::env::temp_dir().join(format!("kernal-studio-video-{}.mp4", std::process::id()));
+        let emu = Emulator::start(Roms::default(), || {});
+        let format = crate::video::Format::Mp4 { scale: 2 };
+        let machine = c64_core::Machine::C64;
+        let (rec, sink) =
+            crate::video::Recording::start(&path, format, machine, &Timing::PAL).unwrap();
+        emu.send(Command::Record(Some(sink)));
+        emu.send(Command::Run);
+        std::thread::sleep(Duration::from_millis(200));
+        emu.send(Command::Pause);
+        emu.send(Command::Record(None));
+        rec.join().unwrap();
+        let data = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        // The index is written last: the file is complete.
+        let table: [&[u8; 4]; 6] = [b"moov", b"trak", b"mdia", b"minf", b"stbl", b"stsz"];
+        let sizes = crate::mp4::tests::find(&data, &table).unwrap();
+        let pictures = u32::from_be_bytes(sizes[8..12].try_into().unwrap());
+        assert!(pictures >= 5, "{pictures} pictures");
+    }
+
+    /// The sound is recorded without a sound card and when muted, as long as the picture.
+    #[test]
+    fn a_recording_has_the_sound_of_its_frames() {
+        let emu = Emulator::start(Roms::default(), || {});
+        emu.send(Command::Mute(true));
+        let start = emu.snapshot().frame_count;
+        let (tx, rx) = mpsc::channel();
+        emu.send(Command::Record(Some(tx)));
+        emu.send(Command::Run);
+        for _ in 0..1000 {
+            if emu.snapshot().frame_count >= start + 25 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        emu.send(Command::Pause);
+        emu.send(Command::Record(None));
+        let captures: Vec<_> = rx.iter().collect();
+        assert!(captures.len() >= 20, "{} frames", captures.len());
+        assert!(captures.iter().all(|c| c.rate == RECORDING_SAMPLE_RATE));
+        let samples: usize = captures.iter().map(|c| c.samples.len()).sum();
+        // The first frame was on the screen before; 957.6 samples in each of the others.
+        let expected = (captures.len() - 1) as f64 * 957.6;
+        assert!(
+            (samples as f64 - expected).abs() <= 1000.0,
+            "{samples} samples for {} frames",
+            captures.len()
         );
     }
 

@@ -703,6 +703,7 @@ fn rgb_distance(a: [u8; 3], b: [u8; 3]) -> u32 {
 type Distances = [u32; 16];
 
 fn distances(rgb: [u8; 3]) -> Distances {
+    let rgb = c64_debug::from_simple_palette(rgb);
     std::array::from_fn(|c| rgb_distance(rgb, c64_debug::PALETTE[c]))
 }
 

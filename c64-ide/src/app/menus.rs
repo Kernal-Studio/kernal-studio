@@ -673,13 +673,18 @@ impl IdeApp {
             self.emu.set_warp(!warp);
         }
         m.separator();
-        let video = if self.emu.is_recording() {
-            tr!("Stop the video recording")
+        if self.emu.is_recording() {
+            if m.item(Item::new(tr!("Stop the video recording"))) {
+                self.emu.stop_recording();
+            }
         } else {
-            tr!("Record a GIF video…")
-        };
-        if m.item(Item::new(video)) {
-            self.status = self.emu.toggle_recording().or(self.status.take());
+            m.submenu(tr!("Record a video"), |m| {
+                for (format, label) in self.emu.video_formats() {
+                    if m.item(Item::new(label)) {
+                        self.status = self.emu.start_recording(format).or(self.status.take());
+                    }
+                }
+            });
         }
         m.separator();
         m.submenu(tr!("Snapshots"), |m| self.snapshots_menu(m));

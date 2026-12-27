@@ -27,6 +27,12 @@ and the PC.
   joystick key is detected by its logical key when pressed, released by its physical key, and
   types nothing. Keys the IDE needs are refused. While its port holds no joystick, a key keeps
   its role as a C64 key.
+- **In the screen editor, these keys type.** While the machine waits for a line (BASIC prompt or
+  `INPUT`), they are C64 keys again: the arrows move the cursor, to correct a line and run it
+  again. The emulator recognizes the loop of the KERNAL that waits for a key
+  (`C64::at_basic_prompt`), left for less than a fifth of a second. A key held when a program
+  starts stays a C64 key until released. A program that plays from an interrupt, with the prompt
+  still there, only gets the gamepads and the on-screen joystick.
 - **Gamepads** through `gilrs`, with hot plugging:
   - each action has a list of controls, as the D-pad and the stick are both of use; "Change"
     replaces the list with the next control pressed, "Add" completes it. A control belongs to
