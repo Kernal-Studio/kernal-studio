@@ -17,6 +17,10 @@ Decision 0004. Two pull requests; everything else is automatic. Merging the firs
    (`prepare 1.0.0`).
 2. **Prepare**: the same without `--dry-run`. It makes `release/vX.Y.Z` from `develop` (version in
    `Cargo.toml` and `Cargo.lock`, `<release>` line of the metainfo) and its pull request to `master`.
+   First it runs every test on that content (several minutes, run it in the background), with the
+   `c64.toml` of the checkout and `../docs`, `../test-resources`: one failed or `SKIPPED` test and nothing is pushed. All the
+   output is in `target/release-tests.log`. `python3 packaging/release.py test [COMMIT]` does only this
+   part (default `origin/develop`), to know earlier.
    If `develop` moves before the merge, delete the branch and run it again.
 3. **Merge** it once the CI is green and the user agrees: `gh pr merge <n> --merge --delete-branch`.
 4. The `Release` workflow builds the three packages, then makes the tag `vX.Y.Z` and the release with the
@@ -31,6 +35,8 @@ Decision 0004. Two pull requests; everything else is automatic. Merging the firs
 
 ## When it fails
 
+- **Tests failed or skipped** in `prepare`: a skipped one means a path missing from `c64.toml` or a missing
+  repository next to this one. A failure is fixed by a pull request to `develop`. There is no option to go around it.
 - **A package fails**: there is no tag and no release yet. If the runner is to blame,
   `gh run rerun <id> --failed`. Otherwise fix it by a pull request to `develop`
   and run `prepare` again: the version is still free, so the same number is used.
