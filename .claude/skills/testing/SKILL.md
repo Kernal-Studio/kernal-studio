@@ -53,7 +53,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
 ```
 
-CI (`.github/workflows/ci.yml`, pull requests or by hand, Linux/Windows/macOS): `cargo fmt --all --check`
+CI (`.github/workflows/ci.yml`, pull requests, pushes to `develop` or by hand, Linux/Windows/macOS): `cargo fmt --all --check`
 (Linux), `cargo clippy --workspace --all-targets --locked -- -D warnings`,
 `cargo test --workspace --locked --no-fail-fast`. So before saying a change is done: fmt,
 clippy with `-D warnings`, tests. Code under `#[cfg(windows)]`/`#[cfg(target_os = "macos")]`
@@ -193,4 +193,4 @@ $S stop                           # kills IDE + Xvfb, fails if ~/.config/kernal-
   (`*.prg`, `*.bin`, `*.rom` are git-ignored for this reason).
 - Artifacts of tests go to `target/<something>/` (`vic-tests`, `vice-frames`, `vice-audio`, `traces`, `crt-screens`, `disk-screens`, `c128-screens`…),
   never into the source tree.
-- Related decisions: 0012 (comparison with VICE, downloading the test files), 0024 (beam position, used by the traces).
+- Related decisions: 0055 (CI and its cache), 0012 (comparison with VICE, downloading the test files), 0024 (beam position, used by the traces).
