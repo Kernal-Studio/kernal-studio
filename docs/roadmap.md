@@ -23,4 +23,3 @@ What Kernal Studio does not do yet. Nothing here is promised or dated. What it d
 
 ## Interface
 
-- Video of the screen in WEBM or MP4, with sound.

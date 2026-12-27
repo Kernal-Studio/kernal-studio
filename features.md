@@ -151,7 +151,8 @@ What a program writes on a disk, a tape or an EasyFlash is kept in a file only w
   adjustable in the settings. Screenshots and videos keep the plain picture.
 - **Full screen** of the emulated screen alone.
 - **Screenshot** as PNG.
-- **Video** of the screen as an animated GIF, without sound.
+- **Video** of the screen with its sound, as MP4 (H.264 and AAC), 768 × 544 or 1536 × 1088; or as
+  an animated GIF, without sound.
 
 ## Debugger
 

@@ -63,6 +63,10 @@ Image`). For a new extension: `program_ui::read` match, `Loaded` variant if it n
 - Audio: device/stream handling only in `audio.rs`; sample production is the SID or the TED (`Memory::take_samples`, other
   domain). Latency constants `MAX_LATENCY`, `KEPT_LATENCY`, `PERIODS_PER_SECOND`. Manual `#[ignore]` tests: `cargo
   test -p c64-ide -- --ignored short_output_delay` / `beep` / `producers_keep_up` (need a sound card).
-- Video: new container/codec = new writer next to `GifWriter` driven by `Recording` (writer thread); frames are
-  colour indexes of the size given by the `Timing` (`c64_debug::PALETTE`, 16 colours: a TED picture needs `c64_core::ted::PALETTE`, not done); UI in `EmuView::toggle_recording`.
-
+- Video (decision 0024): `video.rs` has `Capture` (frame + samples + rate, sent by the emulator thread), `Format`
+  (menu items, extension), `Recording::start` and the GIF writer; `movie.rs` = `MovieWriter` (planes, OpenH264,
+  AAC, sound kept with the pictures); `mp4.rs` = `Mp4Writer` (boxes). New format: a variant of `Format` (`ALL`,
+  `label`, `extension`), a writer called from the thread of `Recording::start`, the filter in
+  `EmuView::start_recording`; menus follow `Format::ALL`. Frames are colour indexes of the size given by the
+  `Timing`; colours from `video::palette(machine)`. Check a file with `ffprobe -count_frames` and
+  `ffmpeg -v warning -i x.mp4 -f null -`; compare raw YUV planes, not RGB (ffmpeg's conversion blurs edges).

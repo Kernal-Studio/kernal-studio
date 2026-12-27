@@ -24,6 +24,7 @@ try {
     New-Item -ItemType Directory -Force $dir | Out-Null
     Copy-Item "target\x86_64-pc-windows-msvc\release\c64-ide.exe" "$dir\kernal-studio.exe"
     Copy-Item "README.md", "LICENSE.md", "c64.example.toml" $dir
+    Copy-Item -Recurse "assets\licenses" "$dir\licenses"
     if ($Docs) {
         New-Item -ItemType Directory "$dir\doc" | Out-Null
         Copy-Item "$Docs\*.ksdoc" "$dir\doc"

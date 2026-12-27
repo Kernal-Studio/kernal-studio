@@ -38,6 +38,7 @@ rm -rf "$stage"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/c64-ide "$app/Contents/MacOS/kernal-studio"
 cp "$packaging_dir/kernal-studio.icns" "$app/Contents/Resources/"
+cp -R assets/licenses "$app/Contents/Resources/"
 sed -e "s/@VERSION@/$version/" -e "s/@MINIMUM@/$MACOSX_DEPLOYMENT_TARGET/" \
     "$packaging_dir/Info.plist" >"$app/Contents/Info.plist"
 if [ -n "$docs_src" ]; then
