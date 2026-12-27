@@ -172,6 +172,9 @@ $S stop                           # kills IDE + Xvfb, fails if ~/.config/kernal-
   systems) writes the licences of the linked crates. "Crates without the text of their licence": find the
   text in the repository of the crate, at the published commit (`.cargo_vcs_info.json`), add it to
   `packaging/notices/<name>/` and to `SUPPLEMENTS`; an unknown SPDX identifier goes in `PROOFS`.
+- `packaging/linux/appimage/build.sh` also puts in the AppImage the licences of the system libraries and of the
+  static runtime. "No licence found for the package": name in `licences()` the package of the same sources that has
+  it, or add the text to `appimage/licenses/<package>/`. New `RUNTIME_VERSION`: new `appimage/licenses/runtime-<version>/`.
 - `.github/workflows/release.yml`: on `master`, builds the three packages (without `--docs`: no documentation
   pack inside), then makes the tag and the GitHub release; run by hand it only keeps the artifacts.
   Publishing a version: skill `release`. The Windows and macOS packages were never tried on real machines.

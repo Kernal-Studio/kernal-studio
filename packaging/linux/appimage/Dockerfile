@@ -14,7 +14,8 @@ RUN dnf install -y --setopt=install_weak_deps=False \
     && dnf clean all
 
 # Program put at the head of the AppImage, which mounts it. It is static: no
-# libfuse2 needed, which recent distributions no longer install.
+# libfuse2 needed, which recent distributions no longer install. The licences of what it
+# contains are in licenses/runtime-<version>: check them with each new version.
 ARG RUNTIME_VERSION=20251108
 RUN set -eu; \
     arch=$(uname -m); \
@@ -25,4 +26,5 @@ RUN set -eu; \
     esac; \
     curl -fsSL -o /opt/appimage-runtime \
         "https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_VERSION/runtime-$arch"; \
-    echo "$sum  /opt/appimage-runtime" | sha256sum -c -
+    echo "$sum  /opt/appimage-runtime" | sha256sum -c -; \
+    echo "$RUNTIME_VERSION" >/opt/appimage-runtime.version
