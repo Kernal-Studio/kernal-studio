@@ -1271,6 +1271,7 @@ impl EmuView {
         }
         let new = self.emulator.snapshot();
         self.keys.set_machine(new.machine);
+        self.keys.set_editing(new.editing);
         for (i, changed) in self.changed_cpu.iter_mut().enumerate() {
             if new.cpu_view[i] != self.snap.cpu_view[i] {
                 *changed = (new.version, now);
