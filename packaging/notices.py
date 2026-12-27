@@ -114,7 +114,8 @@ def licence_files(crate):
                 and inside.parts[0] not in SKIPPED_FOLDERS):
             found.add(path)
     at_top = any(path.parent == folder for path in found)
-    files = [(path.relative_to(folder).as_posix(), path) for path in sorted(found)]
+    # Sorted as text: Windows does not order paths like the others.
+    files = sorted((path.relative_to(folder).as_posix(), path) for path in found)
     if not at_top:
         for repository, name in SUPPLEMENTS.items():
             if (crate["repository"] or "").startswith(repository):
