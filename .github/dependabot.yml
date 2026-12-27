@@ -1,0 +1,33 @@
+# Updates of the crates and of the GitHub actions, one grouped pull request a week for each, to
+# develop (decision 0053). GitHub reads this file in master.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    # None: labels choose the section of the changelog and the next version (decision 0004).
+    labels: []
+    # Same versions as those eframe uses (c64-ide/Cargo.toml): changed by hand with it.
+    ignore:
+      - dependency-name: fontique
+      - dependency-name: skrifa
+      - dependency-name: pollster
+    groups:
+      # Apart: a new major version needs changes in the code and must not hold back the others.
+      # Dependabot counts 0.38 to 0.39 as minor, though it can break the code too.
+      crates:
+        update-types: [minor, patch]
+      crates-major:
+        update-types: [major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    labels: []
+    groups:
+      actions:
+        patterns: ["*"]
