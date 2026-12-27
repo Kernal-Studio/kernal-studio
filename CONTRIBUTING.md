@@ -107,6 +107,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
+After a change of the dependencies, also `cargo deny check`
+([cargo-deny](https://github.com/EmbarkStudios/cargo-deny),
+[decision 0053](docs/decisions/0053-dependencies.md)).
+
 The VIC-II, CIA, snapshot and 6502 tests need no Commodore ROM: clone
 [test-resources](https://github.com/Kernal-Studio/test-resources) next to this repository, and they
 run with Open ROMs, as in the CI.
