@@ -440,6 +440,14 @@ impl IdeApp {
                     .inner_margin(egui::Margin::symmetric(10, 6)),
             )
             .show(ui, |ui| self.toolbar(ui));
+        if self.emu.has_crashed() {
+            egui::Panel::top("emulator-crash")
+                .frame(
+                    egui::Frame::side_top_panel(ui.style())
+                        .inner_margin(egui::Margin::symmetric(10, 6)),
+                )
+                .show(ui, |ui| self.crash_bar(ui));
+        }
         egui::Panel::bottom("status")
             .frame(
                 egui::Frame::side_top_panel(ui.style())
@@ -630,10 +638,10 @@ impl eframe::App for IdeApp {
         // The Settings show the CRT effect live.
         self.emu
             .set_crt(self.settings.preview_crt().unwrap_or(self.crt));
-        // A dialog or the search box needs the IDE; a window closed in full
-        // screen would open again that way.
+        // A dialog, the search box or the bar of a crash needs the IDE; a
+        // window closed in full screen would open again that way.
         let closing = ctx.input(|i| i.viewport().close_requested());
-        if closing || self.is_blocked() || self.finder.is_open() {
+        if closing || self.is_blocked() || self.finder.is_open() || self.emu.has_crashed() {
             self.emu.leave_full_screen(&ctx);
         }
         self.emu.watch_full_screen(&ctx);

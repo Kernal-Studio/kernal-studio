@@ -591,3 +591,51 @@ fn lines_are_commented_in_the_language_of_the_file() {
     ide.press(SC_COMMENT);
     assert_eq!(text(&ide), MAIN.replace("\tlda", "\t; lda"));
 }
+
+#[test]
+fn a_crashed_emulator_starts_again_with_its_settings() {
+    let tmp = TempDir::new();
+    let mut ide = Ide::with_project(&tmp);
+    // Waits for the emulator thread.
+    fn until(ide: &mut Ide, what: &str, done: impl Fn(&IdeApp) -> bool) {
+        for _ in 0..500 {
+            ide.frames(1);
+            if done(&ide.app) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("{what}");
+    }
+    let ntsc = c64_core::VideoStandard::Ntsc;
+    ide.app.emu.send(Command::SetVideoStandard(ntsc));
+    ide.app.emu.set_warp(true);
+    // $c000: NOP, then JMP $c000.
+    let run = |app: &IdeApp| {
+        let prg = vec![0x00, 0xc0, 0xea, 0x4c, 0x00, 0xc0];
+        app.emu.send(Command::LoadPrg(prg));
+        app.emu.send(Command::Run);
+    };
+    ide.app.bps.toggle_address(0xc001);
+    ide.frames(1);
+    run(&ide.app);
+    until(&mut ide, "no breakpoint", |app| {
+        app.emu.snapshot().break_hit == Some(0xc001)
+    });
+    ide.app.emu.send(Command::Crash);
+    until(&mut ide, "no crash", |app| app.emu.has_crashed());
+    ide.frames(2);
+    assert!(!ide.app.emu.is_running());
+
+    let ctx = ide.ctx.clone();
+    ide.app.restart_crashed_emulator(&ctx);
+    assert!(!ide.app.emu.has_crashed());
+    until(&mut ide, "settings lost", |app| {
+        let snap = app.emu.snapshot();
+        snap.idle && snap.warp && snap.timing.standard == ntsc
+    });
+    run(&ide.app);
+    until(&mut ide, "breakpoint lost", |app| {
+        app.emu.snapshot().break_hit == Some(0xc001)
+    });
+}

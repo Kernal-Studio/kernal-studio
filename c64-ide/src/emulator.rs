@@ -9,6 +9,7 @@
 use c64_core::keyboard::{C64Key, Tap};
 use c64_core::tape::{Tape, Wind};
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -264,6 +265,9 @@ pub enum Command {
     /// Changes a register of the CPU (decision 0029); ignored unless paused.
     SetRegister(Register, u16),
     Shutdown,
+    /// Makes the thread panic.
+    #[cfg(test)]
+    Crash,
 }
 
 /// Kind of step; the descriptions are those of a BASIC program.
@@ -821,6 +825,8 @@ pub struct CartridgeView {
 pub struct Emulator {
     tx: Sender<Command>,
     shared: Arc<Mutex<Snapshot>>,
+    /// The thread ended by a panic.
+    crashed: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -838,22 +844,31 @@ impl Emulator {
         let shared = Arc::new(Mutex::new(first));
         let (tx, rx) = mpsc::channel();
         let thread_shared = shared.clone();
+        let crashed = Arc::new(AtomicBool::new(false));
+        let thread_crashed = crashed.clone();
         let thread = std::thread::Builder::new()
             .name("emulator".into())
             .spawn(move || {
-                let worker = Worker::new(c64, rx, thread_shared, Box::new(repaint));
+                let worker = Worker::new(c64, rx, thread_shared, thread_crashed, Box::new(repaint));
                 worker.run()
             })
             .expect("spawning the emulator thread");
         Self {
             tx,
             shared,
+            crashed,
             thread: Some(thread),
         }
     }
 
+    /// Nothing happens once the thread has crashed (see [`Self::has_crashed`]).
     pub fn send(&self, cmd: Command) {
         let _ = self.tx.send(cmd);
+    }
+
+    /// The thread panicked: the last snapshot stays, the commands are lost.
+    pub fn has_crashed(&self) -> bool {
+        self.crashed.load(Ordering::Acquire)
     }
 
     /// Copy of the current snapshot.
@@ -882,6 +897,7 @@ struct Worker {
     vdc_screen: bool,
     rx: Receiver<Command>,
     shared: Arc<Mutex<Snapshot>>,
+    crashed: Arc<AtomicBool>,
     repaint: Box<dyn Fn() + Send>,
     running: bool,
     /// Idle machine (see `Snapshot::idle`).
@@ -947,11 +963,22 @@ struct Worker {
     drive_debug: bool,
 }
 
+/// A panic of the thread is told to the interface (decision 0050).
+impl Drop for Worker {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.crashed.store(true, Ordering::Release);
+            (self.repaint)();
+        }
+    }
+}
+
 impl Worker {
     fn new(
         c64: C64,
         rx: Receiver<Command>,
         shared: Arc<Mutex<Snapshot>>,
+        crashed: Arc<AtomicBool>,
         repaint: Box<dyn Fn() + Send>,
     ) -> Self {
         let cycles = c64.cpu.cycles;
@@ -960,6 +987,7 @@ impl Worker {
             vdc_screen: false,
             rx,
             shared,
+            crashed,
             repaint,
             running: false,
             idle: true,
@@ -2406,6 +2434,8 @@ impl Worker {
                 }
             }
             Command::Shutdown => return false,
+            #[cfg(test)]
+            Command::Crash => panic!("crash asked for by a test"),
         }
         self.record_frame();
         self.publish();
@@ -2804,6 +2834,23 @@ mod tests {
             std::thread::sleep(Duration::from_millis(2));
         }
         emu.snapshot()
+    }
+
+    #[test]
+    fn a_crash_is_told_to_the_interface() {
+        let (told, repainted) = mpsc::channel();
+        let emu = Emulator::start(Roms::default(), move || {
+            let _ = told.send(());
+        });
+        assert!(!emu.has_crashed());
+        emu.send(Command::Crash);
+        repainted
+            .recv_timeout(Duration::from_secs(5))
+            .expect("a repaint");
+        assert!(emu.has_crashed());
+        // The last state can still be read, and commands are harmless.
+        emu.send(Command::Run);
+        assert!(!emu.snapshot().running);
     }
 
     #[test]

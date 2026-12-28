@@ -49,7 +49,8 @@ debug it, all in one application.
   music: an unmodified file reloads by itself; a modified one lets you choose between the version on disk and yours.
 - Nothing is lost by accident: unsaved changes are always pointed out before closing.
 - **Recovery after a crash**: unsaved changes are offered when the project is next opened, and
-  the crash report is kept for a bug report.
+  the crash report is kept for a bug report. If only the emulator crashes, a new machine starts
+  with the same settings and breakpoints, without leaving the IDE.
 
 ## Code editor
 
