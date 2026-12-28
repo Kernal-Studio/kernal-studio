@@ -53,7 +53,7 @@ vice_references = "/path/to/references/vic"
 # resources): protection, track scanner, track skew, rotation speed.
 vice_drive = "/path/to/test-resources/vice-drive"
 # VICE's cartridge test programs (vice-carts/ of the test resources):
-# EasyFlash, Action Replay.
+# EasyFlash, Action Replay, Retro Replay, Nordic Power.
 vice_carts = "/path/to/test-resources/vice-carts"
 
 # Editor: tab width, in spaces (4 by default). Tab inserts spaces up to the next

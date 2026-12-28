@@ -199,6 +199,9 @@ fn vice_cartridge_programs() {
         return;
     };
     let ar = "aracidtest/ardummy.crt";
+    let rr = "aracidtest/rrdummy.crt";
+    let np = "aracidtest/npdummy.crt";
+    let nr = "aracidtest/nrdummy.crt";
     let programs = [
         ("ef-test/ef_test.crt", None),
         ("nordicpower/artest.crt", None),
@@ -208,6 +211,31 @@ fn vice_cartridge_programs() {
         (ar, Some("aracidtest/test-ariotest1-ar.prg")),
         (ar, Some("aracidtest/test-ariotest2-ar.prg")),
         (ar, Some("aracidtest/test-arramtest2-ar.prg")),
+        // Each program is for some boards only: these pass in VICE.
+        (np, Some("aracidtest/test-ariotest1-ar.prg")),
+        (np, Some("aracidtest/test-ariotest2-ar.prg")),
+        (np, Some("aracidtest/test-arramtest2-ar.prg")),
+        (np, Some("aracidtest/test-arramtest2-nr.prg")),
+        (np, Some("aracidtest/test-ramdetect-ar.prg")),
+        (np, Some("aracidtest/test-ramdetect.prg")),
+        (np, Some("aracidtest/test-ramsizedetect-ar.prg")),
+        (nr, Some("aracidtest/test-ariotest1-ar.prg")),
+        (nr, Some("aracidtest/test-ariotest1.prg")),
+        (nr, Some("aracidtest/test-ariotest2-ar.prg")),
+        (nr, Some("aracidtest/test-ariotest2.prg")),
+        (nr, Some("aracidtest/test-arramtest2-ar.prg")),
+        (nr, Some("aracidtest/test-arramtest2-nr.prg")),
+        (nr, Some("aracidtest/test-ramdetect-ar.prg")),
+        (nr, Some("aracidtest/test-ramdetect.prg")),
+        (nr, Some("aracidtest/test-ramsizedetect.prg")),
+        (rr, Some("aracidtest/test-ariotest1-ar.prg")),
+        (rr, Some("aracidtest/test-ariotest1.prg")),
+        (rr, Some("aracidtest/test-ariotest2-ar.prg")),
+        (rr, Some("aracidtest/test-ariotest2.prg")),
+        (rr, Some("aracidtest/test-arramtest2.prg")),
+        (rr, Some("aracidtest/test-ramdetect-ar.prg")),
+        (rr, Some("aracidtest/test-ramdetect.prg")),
+        (rr, Some("aracidtest/test-ramsizedetect.prg")),
     ];
     let mut failed = Vec::new();
     for (crt, prg) in programs {

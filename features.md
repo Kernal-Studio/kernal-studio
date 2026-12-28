@@ -128,9 +128,10 @@ debug it, all in one application.
 - **1551 disk drive** for the C16 and Plus/4.
 - **Datasette**: TAP and T64 files, blank tapes, recording, all the keys of the real one and the
   tape counter; tapes are saved as TAP.
-- **Cartridges** (CRT files, C64 and C128): standard 8K, 16K and Ultimax, Action Replay with its
-  freeze button, Simons' BASIC, Ocean, Epyx FastLoad, Magic Desk and EasyFlash, which can be
-  written and saved.
+- **Cartridges** (CRT files, C64 and C128): standard 8K, 16K and Ultimax, Simons' BASIC, Ocean,
+  Epyx FastLoad, Magic Desk and EasyFlash, which can be written and saved.
+- **Freezer cartridges**, with their freeze and reset buttons: Action Replay, Retro Replay, Nordic
+  Power, Atomic Power, Final Cartridge I and III, KCS Power, Super Snapshot V5 and Freeze Frame.
 
 What a program writes on a disk, a tape or an EasyFlash is kept in a file only when you save it.
 
@@ -340,5 +341,6 @@ On macOS, Cmd replaces Ctrl, except in Ctrl+Space and Ctrl+Tab.
 - **C16 and Plus/4**: effects that change the display in the middle of a line are not shown.
 - **C128**: no CP/M and no 1571 drive.
 - **Disk drive**: one only, as device 8.
-- **Cartridges**: Final Cartridge, Retro Replay and similar ones are not supported.
+- **Cartridges**: a few freezers are not supported (Super Snapshot V4, Final Cartridge Plus,
+  Expert, Magic Formel).
 - **Git**: no pull or merge.

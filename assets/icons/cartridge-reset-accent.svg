@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Reset button of the cartridge: orange circular arrow badge. -->
+  <path d="M 88.6 66.2 A 15.5 15.5 0 1 1 73 61" fill="none" stroke="#f0a030" stroke-width="7" stroke-linecap="round"/>
+  <polygon points="78,51 78,71 61,61" fill="#f0a030"/>
+</svg>

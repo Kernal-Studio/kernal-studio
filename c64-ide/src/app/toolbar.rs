@@ -278,6 +278,10 @@ impl IdeApp {
                             if button(ui, Icon::CartridgeFreeze, true, tip).clicked() {
                                 self.emu.send(Command::FreezeCartridge);
                             }
+                            let tip = tr!("Cartridge: press the reset button");
+                            if button(ui, Icon::CartridgeReset, true, tip).clicked() {
+                                self.emu.send(Command::ResetCartridge);
+                            }
                         }
                         if let Some(modified) = self.emu.cartridge_flash() {
                             let tip = tr!(
