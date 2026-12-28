@@ -43,6 +43,7 @@ a choice changes, its record is rewritten in the same change. A new subject gets
 - [0026. KernalKompiler, the built-in assembler](0026-kernalkompiler.md)
 - [0027. BASIC programs](0027-basic-programs.md)
 - [0056. 64tass](0056-64tass.md)
+- [0057. ACME](0057-acme.md)
 - [0028. Disk, tape and cartridge made by the build](0028-disk-tape-and-cartridge-builds.md)
 
 ## Debugger

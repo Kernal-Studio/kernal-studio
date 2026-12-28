@@ -29,7 +29,7 @@ description: How Kernal Studio is tested, checked and packaged - unit tests, the
 ## External files: `c64.toml` at the repository root
 
 Not versioned (`.gitignore`). Template: `c64.example.toml`. The tests read `[roms]` (`kernal`,
-`basic`, `chargen`, optional `drive1541`, `dos1551`, `c128_*` and `plus4_*` ROMs: `tests/tests/ted.rs` boots the Plus/4 and C16 with `boot_ted`), `[kickass] jar`/`java`, `[64tass] program` (else the PATH), `[tests] dormann`,
+`basic`, `chargen`, optional `drive1541`, `dos1551`, `c128_*` and `plus4_*` ROMs: `tests/tests/ted.rs` boots the Plus/4 and C16 with `boot_ted`), `[kickass] jar`/`java`, `[64tass] program` and `[acme] program` (else the PATH), `[tests] dormann`,
 `vice_boot_screen`, `vice`, `vice_references`, `vice_drive` (VICE's 1541 test programs, `vice-drive/` of the
 test resources), `vice_carts` (VICE's cartridge test programs, `vice-carts/`). **A test missing a file prints `SKIPPED` and still
 passes**: after running, grep the output, and say which tests really ran.

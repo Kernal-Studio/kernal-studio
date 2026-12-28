@@ -27,8 +27,10 @@ pub struct Link {
 /// Link at the byte `byte` (bounds included).
 pub fn link_at(language: Language, tokens: &[Token], text: &str, byte: usize) -> Option<Link> {
     match language {
-        Language::KickAss | Language::Tass => import_at(language, tokens, text, byte)
-            .or_else(|| name_at(language, tokens, text, byte)),
+        Language::KickAss | Language::Tass | Language::Acme => {
+            import_at(language, tokens, text, byte)
+                .or_else(|| name_at(language, tokens, text, byte))
+        }
         Language::Basic | Language::Basic7 | Language::Basic35 => basic_at(tokens, text, byte),
         Language::Plain => None,
     }
@@ -47,20 +49,21 @@ fn line_before(text: &str, byte: usize) -> &str {
 }
 
 /// The string of `#import "file"`, `#importonce`-free, or `.import source "file"`;
-/// of `.include "file"` for 64tass.
+/// of `.include "file"` for 64tass, `!source "file"` for ACME.
 fn import_at(language: Language, tokens: &[Token], text: &str, byte: usize) -> Option<Link> {
     let t = token_at(tokens, byte).filter(|t| t.kind == TokenKind::String)?;
     let before = line_before(text, t.range.start).trim();
-    let is_import = if language == Language::Tass {
-        // A label may come before.
-        let directive = before.split_whitespace().next_back().unwrap_or("");
-        [".include", ".binclude"]
-            .iter()
-            .any(|d| directive.eq_ignore_ascii_case(d))
-    } else {
-        before == "#import"
-            || before == "#include"
-            || before.starts_with(".import") && before.ends_with("source")
+    // A label may come before.
+    let directive = before.split_whitespace().next_back().unwrap_or("");
+    let is_one_of = |all: &[&str]| all.iter().any(|d| directive.eq_ignore_ascii_case(d));
+    let is_import = match language {
+        Language::Tass => is_one_of(&[".include", ".binclude"]),
+        Language::Acme => is_one_of(&["!source", "!src"]),
+        _ => {
+            before == "#import"
+                || before == "#include"
+                || before.starts_with(".import") && before.ends_with("source")
+        }
     };
     let quoted = &text[t.range.clone()];
     let file = quoted.trim_matches(['"', '\'']);
@@ -82,7 +85,16 @@ fn name_at(language: Language, tokens: &[Token], text: &str, byte: usize) -> Opt
     let end = byte + text[byte..].chars().take_while(|&c| in_name(c)).count();
     let name = text[start..end].trim_end_matches('.');
     let end = start + name.len();
-    if !name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
+    // `.name` and `@name` are local names of ACME.
+    let mut start = start;
+    let bare = if language == Language::Acme {
+        start -= usize::from(text[..start].ends_with('@'));
+        name.trim_start_matches('.')
+    } else {
+        name
+    };
+    let name = &text[start..end];
+    if !bare.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
         return None;
     }
     // Words with another meaning (instruction, directive, comment, string…),
@@ -138,7 +150,12 @@ pub fn find(
     others: &[&[(String, Range<usize>)]],
     any_case: bool,
 ) -> Option<(Option<usize>, Range<usize>)> {
-    let name = name.trim_start_matches('@');
+    // The root scope of KickAss; `@name` of ACME is found as it is.
+    let is_known = |n: &str| current.iter().any(|(full, _)| full.ends_with(n));
+    let name = match name.strip_prefix('@') {
+        Some(root) if !is_known(name) => root,
+        _ => name,
+    };
     let fulls: Vec<String> = (0..=scope.len())
         .rev()
         .map(|n| {
@@ -299,5 +316,36 @@ mod tests {
         let start = text.find("start").unwrap();
         assert_eq!(at(true), Some((None, start..start + 5)));
         assert_eq!(at(false), None);
+    }
+
+    #[test]
+    fn links_of_an_acme_source() {
+        let text = "!source \"lib/a.a\"\nx !SRC \"b.a\"\n!bin \"x.bin\"\nstart lda BORDER\n.loop bne .loop ;\n\
+                    @a beq @a ;\nother beq @a !\n!macro set .v { lda #.v ;\n}\n +set 1\n";
+        let tokens = Language::Acme.tokenize(text);
+        let places = source_symbols::places(Language::Acme, &tokens, text);
+        let link = |needle: &str| {
+            let byte = text.find(needle).unwrap() + 2;
+            link_at(Language::Acme, &tokens, text, byte)
+        };
+        let import = |needle: &str| link(needle).map(|l| l.wanted);
+        assert_eq!(import("lib/a.a"), Some(Wanted::Import("lib/a.a".into())));
+        assert_eq!(import("b.a\"\n!bin"), Some(Wanted::Import("b.a".into())));
+        assert_eq!(import("x.bin"), None);
+        let definition = |needle: &str| match link(needle)?.wanted {
+            Wanted::Name { name, scope } => {
+                let (_, range) = find(&name, &scope, &places, &[], false)?;
+                Some((name, range.start))
+            }
+            _ => None,
+        };
+        let at = |name: &str, place: &str| Some((name.to_owned(), text.find(place).unwrap()));
+        assert_eq!(definition(".loop ;"), at(".loop", ".loop bne"));
+        assert_eq!(definition("@a ;"), at("@a", "@a beq"));
+        assert_eq!(definition("@a !"), None, "after another label");
+        assert_eq!(definition(".v ;"), at(".v", ".v {"));
+        assert_eq!(definition("set 1"), at("set", "set .v"));
+        assert_eq!(definition("BORDER"), None);
+        assert_eq!(definition("start"), None, "where it is defined");
     }
 }

@@ -586,8 +586,9 @@ impl eframe::App for IdeApp {
         // C16 or Plus/4 project BASIC 3.5 (decision 0022); a .asm file has
         // the syntax of the assembler of the project (decision 0056).
         let (machine, assembler) = (self.project_machine(), self.project_assembler());
+        let main_folder = self.main_folder();
         for doc in &mut self.docs {
-            doc.follow_project(machine, assembler);
+            doc.follow_project(machine, assembler, main_folder.as_deref());
         }
         self.apply_ui_theme(&ctx);
         self.apply_fonts(&ctx);

@@ -130,7 +130,12 @@ impl IdeApp {
             Wanted::Import(file) => {
                 let near = doc.path.parent().map(|d| d.join(file));
                 let root = self.project.as_ref().map(|p| p.root.join(file));
-                near.into_iter()
+                let main = (doc.language == Language::Acme)
+                    .then(|| self.project.as_ref()?.main_path())
+                    .flatten()
+                    .and_then(|main| Some(main.parent()?.join(file)));
+                main.into_iter()
+                    .chain(near)
                     .chain(root)
                     .find(|p| p.is_file())
                     .map(Jump::Open)

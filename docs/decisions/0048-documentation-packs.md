@@ -43,7 +43,7 @@ every language; links between documents use it (`id#anchor`).
   unstable), notes and opcodes with their mode and cycles.
 - Pages are generated from the structured parts (`c64_docs::generated`), in the language of the
   pack.
-- **Code blocks** name their language (`asm`, `asm-classic`, `64tass`, `basic`, `basic-7`, `basic-3.5`)
+- **Code blocks** name their language (`asm`, `asm-classic`, `64tass`, `acme`, `basic`, `basic-7`, `basic-3.5`)
   and are colored with the lexers and theme of the editor. `asm-classic` is for listings where
   `;` starts a comment.
 

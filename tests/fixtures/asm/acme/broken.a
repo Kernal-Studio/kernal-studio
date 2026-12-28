@@ -1,0 +1,10 @@
+; Errors and a warning: none stops the others.
+* = $1000
+!ifdef PAL {
+	lda #300
+	!source "lib/broken.a"
+	+far
+	jmp undefined_here
+}
+!warn "to do"
+	rts

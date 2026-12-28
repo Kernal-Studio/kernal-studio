@@ -1,0 +1,7 @@
+; Changes the colour of the border.
+!macro border .color {
+	pha
+	lda #.color
+	sta $d020
+	pla
+}

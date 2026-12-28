@@ -142,6 +142,12 @@ impl IdeApp {
             .unwrap_or_default()
     }
 
+    /// Folder of the main file, from which ACME looks for every file.
+    pub(super) fn main_folder(&self) -> Option<PathBuf> {
+        let main = self.project.as_ref()?.main_path()?;
+        Some(main.parent()?.to_path_buf())
+    }
+
     /// Writes the exports of an asset, as it is on the disk.
     pub(super) fn export_asset(&self, path: &Path) -> Result<String, String> {
         let mut asset = AssetEditor::open(path, None, self.project_video())?;
@@ -251,15 +257,16 @@ impl IdeApp {
                 .is_some_and(|e| e.eq_ignore_ascii_case(ext))
         };
         let is_basic = has_extension("bas");
-        if !is_basic && !has_extension("asm") {
+        if !crate::project::is_main_source(&main) {
             self.error(tr!(
-                "Only assembler (.asm) and BASIC (.bas) sources can be built."
+                "Only assembler (.asm, .a) and BASIC (.bas) sources can be built."
             ));
             return;
         }
         let out_dir = project.root.join("build");
         let kind = project.build.assembler;
         let project_case = project.build.case_sensitive;
+        let dialect = project.build.acme_dialect.clone();
         let c128 = project.config.machine == Some(c64_core::Machine::C128);
         let ted = project.config.machine.is_some_and(|m| m.has_ted());
         let machine = project.config.machine.unwrap_or_default();
@@ -281,6 +288,17 @@ impl IdeApp {
                     let mut tass = config.tass();
                     tass.case_sensitive = project_case;
                     Assembler::Tass(tass)
+                }
+                Err(e) => {
+                    self.error(e);
+                    return;
+                }
+            },
+            AssemblerKind::Acme => match Config::load(self.emu.config_path()) {
+                Ok(config) => {
+                    let mut acme = config.acme();
+                    acme.dialect = dialect;
+                    Assembler::Acme(acme)
                 }
                 Err(e) => {
                     self.error(e);

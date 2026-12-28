@@ -204,8 +204,11 @@ impl IdeApp {
                         self.dialog = Some(Dialog::ProjectSettings(ProjectSettings::new(
                             p,
                             &self.tree,
-                            config.kickass.jar.is_some(),
-                            config.has_tass(),
+                            crate::project_settings_ui::Ready {
+                                kickass: config.kickass.jar.is_some(),
+                                tass: config.has_tass(),
+                                acme: config.has_acme(),
+                            },
                             self.default_video,
                             self.default_sid,
                             self.emu.snapshot().roms,

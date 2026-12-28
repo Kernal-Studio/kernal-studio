@@ -571,6 +571,12 @@ fn another_assembler_changes_the_syntax_everywhere() {
             .starts_with("; Generated")
     );
     assert!(!root.join("b.sprites.asm").exists(), "never exported");
+    assert_eq!(choose(AssemblerKind::Acme), Language::Acme);
+    let acme = fs::read_to_string(&exported).unwrap();
+    assert!(
+        acme.starts_with("; Generated") && acme.contains("!byte"),
+        "{acme}"
+    );
     assert_eq!(choose(AssemblerKind::KickAss), Language::KickAss);
     assert_eq!(fs::read_to_string(&exported).unwrap(), kernal);
 }

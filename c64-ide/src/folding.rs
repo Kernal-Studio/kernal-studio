@@ -5,7 +5,8 @@
 //! `//region Description` to `//endregion` are a block too, whatever their
 //! indentation; regions can be nested. In a 64tass source, the markers are
 //! `;region` and `;endregion`, and the directives that go in pairs
-//! (`.proc`, `.pend`) delimit blocks too (decision 0056). The text itself is never changed: folded lines stay in the galley of the `TextEdit`, with
+//! (`.proc`, `.pend`) delimit blocks too (decision 0056), as do the braces of an
+//! ACME source. The text itself is never changed: folded lines stay in the galley of the `TextEdit`, with
 //! a zero height (see [`collapse`]), so that undo, copy, line numbers and
 //! breakpoints keep working on the whole file.
 //!
@@ -172,10 +173,54 @@ fn tass_blocks(text: &str) -> Vec<Region> {
     found
 }
 
+/// Blocks of an ACME source, between braces or markers, sorted by end. They are
+/// nested; several may end on one line. In `} else {`, the first block ends on
+/// the line above, as the second one has this line as its header.
+fn acme_blocks(text: &str) -> Vec<Region> {
+    let mut found: Vec<Region> = Vec::new();
+    // Line, and is it a marker?
+    let mut open: Vec<(usize, bool)> = Vec::new();
+    let (mut line, mut at) = (0, 0);
+    for t in Language::Acme.tokenize(text) {
+        line += text[at..t.range.start].matches('\n').count();
+        at = t.range.start;
+        let marker = match (t.kind, &text[t.range]) {
+            (TokenKind::Comment, w) if is_marker(w, ";", "region") => {
+                open.push((line, true));
+                continue;
+            }
+            (TokenKind::Operator, "{") => {
+                open.push((line, false));
+                continue;
+            }
+            (TokenKind::Comment, w) if is_marker(w, ";", "endregion") => true,
+            (TokenKind::Operator, "}") => false,
+            _ => continue,
+        };
+        let Some(n) = open.iter().rposition(|(_, m)| *m == marker) else {
+            continue;
+        };
+        let header = open[n].0;
+        open.truncate(n);
+        if line > header {
+            // Two blocks that start on one line: the outer one.
+            found.retain(|r| r.header != header);
+            found.push(Region { header, last: line });
+        }
+    }
+    let headers: BTreeSet<usize> = found.iter().map(|r| r.header).collect();
+    for r in &mut found {
+        r.last -= usize::from(headers.contains(&r.last));
+    }
+    found.retain(|r| r.last > r.header);
+    found
+}
+
 /// Pairs of lines that delimit a block in `language`, sorted by end.
 fn delimited(text: &str, language: Language) -> Vec<Region> {
     match language {
         Language::Tass => tass_blocks(text),
+        Language::Acme => acme_blocks(text),
         _ => marked_regions(text, marker_comment(language)),
     }
 }
@@ -204,10 +249,15 @@ pub fn regions(text: &str, tab_width: usize, language: Language) -> Vec<Region> 
         let Some(indent) = indentation(line, tab_width) else {
             continue;
         };
-        if ends.next_if(|r| r.last == n).is_some() {
+        let mut ended = false;
+        while ends.next_if(|r| r.last == n).is_some() {
+            ended = true;
             if let Some(mut inner) = open.pop() {
                 close(&mut inner, 0, last);
             }
+        }
+        if ended {
+            // The end of a block starts none.
         } else if let Some(current) = open.last_mut() {
             close(current, indent, last);
             if headers.contains(&n) {
@@ -785,6 +835,38 @@ end:
         f.set_language(Language::KickAss);
         f.sync(";region Init code\nnop\n;endregion\n.proc\nnop\n.pend");
         assert!(!f.has_regions());
+    }
+
+    #[test]
+    fn blocks_of_an_acme_source() {
+        let found = |text| found_in(Language::Acme, text);
+        assert_eq!(
+            found("!macro m {\nnop\nloop bne loop\n}\nrts\n!if x { nop }"),
+            [(0, 3)]
+        );
+        assert_eq!(
+            found("!if a {\nnop\n} else if b {\nnop\n} else {\nnop\n}"),
+            [(0, 1), (2, 3), (4, 6)]
+        );
+        // Several end on one line; one is empty.
+        assert_eq!(
+            found("!if a {\n!if b {\nnop\n}\n} else {\n!if c {\nnop\n}}\nrts"),
+            [(0, 3), (1, 3), (4, 7), (5, 7)]
+        );
+        assert_eq!(
+            found("!if a {\n} else {\nnop\n}\n!zone { !if b {\nnop\n}\nnop\n}"),
+            [(1, 3), (4, 8)]
+        );
+        assert_eq!(found("; {\nnop\n!text \"}{\"\n}"), []);
+        assert_eq!(
+            found(";region A\n!if x {\nnop\n}\n;endregion"),
+            [(0, 4), (1, 3)]
+        );
+        // Blocks and indentation.
+        assert_eq!(
+            found("a\n\t!if x {\nb\n\t\tnop\n\t}\n\trts\nc"),
+            [(0, 5), (1, 4), (2, 3)]
+        );
     }
 
     #[test]

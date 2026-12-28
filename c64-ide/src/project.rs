@@ -58,6 +58,16 @@ pub enum AssemblerKind {
     /// 64tass, installed by the user (decision 0056).
     #[serde(rename = "64tass")]
     Tass,
+    /// ACME, installed by the user (decision 0057).
+    Acme,
+}
+
+impl AssemblerKind {
+    /// Do the two read the same sources?
+    pub fn same_syntax(self, other: Self) -> bool {
+        let kickass = |kind| matches!(kind, Self::KernalKompiler | Self::KickAss);
+        self == other || kickass(self) && kickass(other)
+    }
 }
 
 /// Content of `.c64/build.toml`.
@@ -68,6 +78,10 @@ pub struct BuildSettings {
     /// 64tass: `Start` and `start` are two names. Off as in 64tass itself.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub case_sensitive: bool,
+    /// ACME: version the sources were written for, if a later one reads them
+    /// otherwise (`0.94.6`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acme_dialect: Option<String>,
     /// Media made next to the PRG, to distribute the program (decision
     /// 0028): D64 disk, TAP tape, CRT cartridge.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -79,7 +93,13 @@ pub struct BuildSettings {
 }
 
 /// Keys of `build.toml` that are left out when they are off.
-const OPTIONAL_BUILD_KEYS: &[&str] = &["case_sensitive", "disk", "tape", "cartridge"];
+const OPTIONAL_BUILD_KEYS: &[&str] = &[
+    "case_sensitive",
+    "acme_dialect",
+    "disk",
+    "tape",
+    "cartridge",
+];
 
 impl BuildSettings {
     /// Media to make for a program of `machine`.
@@ -119,6 +139,7 @@ fn asm_template(assembler: AssemblerKind, width: usize) -> String {
         AssemblerKind::KernalKompiler => builtin_template(width),
         AssemblerKind::KickAss => kickass_template(width),
         AssemblerKind::Tass => tass_template(width),
+        AssemblerKind::Acme => acme_template(width),
     }
 }
 
@@ -170,6 +191,31 @@ fn kickass_template(width: usize) -> String {
         width,
     );
     format!("{header}{body}")
+}
+
+/// ACME writes the digits of the address one by one.
+fn acme_template(width: usize) -> String {
+    let block = |lines| crate::indent::code_block_with(lines, width, ";");
+    let stub = block(&[
+        ("!* = $0801", ""),
+        ("\t!word next, 10", "next BASIC line, line number"),
+        ("\t!byte $9e", "SYS and the address"),
+        ("\t!byte '0' + start DIV 1000, '0' + start DIV 100 % 10", ""),
+        ("\t!byte '0' + start DIV 10 % 10, '0' + start % 10, 0", ""),
+        ("!next", ""),
+        ("\t!word 0", "end of the BASIC program"),
+    ]);
+    let program = block(&[
+        ("!start", ""),
+        ("lda #0", "black"),
+        ("sta $d020", "border colour"),
+        ("sta $d021", "background colour"),
+        ("rts", ""),
+    ]);
+    format!(
+        "; Main program\n; The BASIC stub (10 SYS start) lets RUN start the program.\n\n\
+         {stub}\n{program}"
+    )
 }
 
 /// 64tass computes the address in the BASIC line, and labels need no colon.
@@ -333,6 +379,15 @@ impl Project {
     }
 }
 
+/// Can this file be the main one, by its extension? `.a` is usual for ACME.
+pub fn is_main_source(path: &Path) -> bool {
+    let is = |ext: &str| {
+        path.extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case(ext))
+    };
+    is("asm") || is("a") || is("bas")
+}
+
 /// First source file found at the root, for a folder without config.
 fn guess_main(root: &Path) -> Option<String> {
     let mut candidates: Vec<String> = fs::read_dir(root)
@@ -340,10 +395,7 @@ fn guess_main(root: &Path) -> Option<String> {
         .filter_map(Result::ok)
         .filter(|e| e.path().is_file())
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| {
-            let n = n.to_ascii_lowercase();
-            n.ends_with(".asm") || n.ends_with(".bas")
-        })
+        .filter(|n| is_main_source(Path::new(n)))
         .collect();
     candidates.sort();
     candidates
@@ -701,6 +753,30 @@ pub(crate) mod tests {
         let main = fs::read_to_string(project.main_path().unwrap()).unwrap();
         assert!(main.contains("\nstart\n") && main.contains("   ; border colour"));
         assert!(!main.contains("//"), "{main}");
+    }
+
+    #[test]
+    fn project_built_with_acme() {
+        let tmp = TempDir::new();
+        let mut project =
+            Project::create(&tmp.0, "Demo", ProjectKind::Assembler, AssemblerKind::Acme).unwrap();
+        let file = project_dir::file(&project.root, project_dir::BUILD);
+        let text = || fs::read_to_string(&file).unwrap();
+        assert!(text().contains("assembler = \"acme\""), "{}", text());
+        assert!(!text().contains("dialect"));
+        project.build.acme_dialect = Some("0.94.6".into());
+        project.save_build().unwrap();
+        assert_eq!(Project::open(&project.root).unwrap().build, project.build);
+        project.build.acme_dialect = None;
+        project.save_build().unwrap();
+        assert!(!text().contains("dialect"));
+        let main = fs::read_to_string(project.main_path().unwrap()).unwrap();
+        assert!(main.contains("\nstart\n") && main.contains("\n    !word next, 10"));
+
+        let old = tmp.0.join("old");
+        fs::create_dir(&old).unwrap();
+        fs::write(old.join("intro.a"), "").unwrap();
+        assert_eq!(Project::open(&old).unwrap().config.main, "intro.a");
     }
 
     #[test]

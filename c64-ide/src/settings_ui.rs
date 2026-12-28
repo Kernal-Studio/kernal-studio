@@ -168,7 +168,7 @@ impl Page {
                     "crt effect scanlines beam lines curvature color bleed composite monitor tube television"
                 )
             }
-            Page::Tools => tr!("check version java kickass 64tass vice"),
+            Page::Tools => tr!("check version java kickass 64tass acme vice"),
             Page::ViceTests => tr!("download test files github"),
             Page::Docs => tr!("help manual pack ksdoc download import font size text"),
             _ => "",
@@ -994,7 +994,7 @@ impl SettingsWindow {
                 self.fields_section(
                     ui,
                     1,
-                    "KickAss, 64tass",
+                    "KickAss, 64tass, ACME",
                     tr!("Assemblers of the projects that choose them. KickAss requires Java."),
                 );
                 self.probe_section(ui);
@@ -1394,13 +1394,13 @@ impl SettingsWindow {
         });
     }
 
-    /// Runs Java, KickAss, 64tass and VICE to read their version.
+    /// Runs Java, KickAss, 64tass, ACME and VICE to read their version.
     fn probe_section(&mut self, ui: &mut Ui) {
         section(
             ui,
             tr!("Tool check"),
             Some(tr!(
-                "Checks the paths of Java, KickAss, 64tass and VICE and shows their versions."
+                "Checks the paths of Java, KickAss, 64tass, ACME and VICE and shows their versions."
             )),
         );
         indented(ui, |ui| {

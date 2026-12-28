@@ -1,6 +1,6 @@
 ---
 name: toolchain
-description: How programs get built in Kernal Studio - crate c64-toolchain (Assembler enum, BuildOutput, Diagnostic, KickAss subprocess and its asminfo/symbol/debug-info parsers, 64tass and its listing (tass.rs)), KernalKompiler (the built-in assembler, a strict subset of KickAss, with a preprocessor, in builtin/), the tokenizer and checker of BASIC V2, 7.0 (C128) and 3.5 (C16, Plus/4) (basic/), the background build in c64-ide (compile.rs, App::build, .c64/build.toml), the tests that compare with KickAss and the ROMs, and the KernalKompiler manual (../docs/manuals/kernalkompiler). Use when asked to add or change an assembler directive, an opcode or addressing mode, an assembler error message, a build symbol (PAL, NTSC, C128, TED), a BASIC keyword/check/warning, a build output (symbols, debug info, log, PRG), the assembler of a project, KickAss invocation, or the Compiler output panel. French wording - "ajoute une directive", "nouvelle erreur de l'assembleur", "opcode illégal", "règle de vérification BASIC", "le build ne marche pas", "compare avec KickAss", "mets à jour le manuel KernalKompiler". Names - BuildOutput, Assembler::KernalKompiler, Basic7, Basic35, Dialect, builtin/mod.rs, preprocessor.rs, DIRECTIVES, Code, EvalError, parse_asminfo, DebugInfo, tokenize_for, check.rs, CompilePanel, AssemblerKind, build.toml, builtin_assembler.rs, basic_programs.rs, basic_35.rs.
+description: How programs get built in Kernal Studio - crate c64-toolchain (Assembler enum, BuildOutput, Diagnostic, KickAss subprocess and its asminfo/symbol/debug-info parsers, 64tass and ACME and their listings (tass.rs, acme.rs)), KernalKompiler (the built-in assembler, a strict subset of KickAss, with a preprocessor, in builtin/), the tokenizer and checker of BASIC V2, 7.0 (C128) and 3.5 (C16, Plus/4) (basic/), the background build in c64-ide (compile.rs, App::build, .c64/build.toml), the tests that compare with KickAss and the ROMs, and the KernalKompiler manual (../docs/manuals/kernalkompiler). Use when asked to add or change an assembler directive, an opcode or addressing mode, an assembler error message, a build symbol (PAL, NTSC, C128, TED), a BASIC keyword/check/warning, a build output (symbols, debug info, log, PRG), the assembler of a project, KickAss invocation, or the Compiler output panel. French wording - "ajoute une directive", "nouvelle erreur de l'assembleur", "opcode illégal", "règle de vérification BASIC", "le build ne marche pas", "compare avec KickAss", "mets à jour le manuel KernalKompiler". Names - BuildOutput, Assembler::KernalKompiler, Basic7, Basic35, Dialect, builtin/mod.rs, preprocessor.rs, DIRECTIVES, Code, EvalError, parse_asminfo, DebugInfo, tokenize_for, check.rs, CompilePanel, AssemblerKind, build.toml, builtin_assembler.rs, basic_programs.rs, basic_35.rs.
 ---
 
 # Toolchain: building programs
@@ -9,7 +9,7 @@ description: How programs get built in Kernal Studio - crate c64-toolchain (Asse
 
 Crate `c64-toolchain` (no GUI) turns a main file into a PRG plus symbols and a line/address map.
 Four builders share one result type: KernalKompiler (built in, `.asm`), KickAss (Java subprocess,
-`.asm`), 64tass (subprocess, `.asm`), BASIC tokenizer (`.bas`, three dialects). The debugger, breakpoints and error panel never know which one ran.
+`.asm`), 64tass and ACME (subprocesses, `.asm` or `.a`), BASIC tokenizer (`.bas`, three dialects). The debugger, breakpoints and error panel never know which one ran.
 Rules from CLAUDE.md apply: English everywhere, user-visible text through `tr!` plus a French entry.
 
 ## Map
@@ -17,6 +17,7 @@ Rules from CLAUDE.md apply: English everywhere, user-visible text through `tr!` 
 `c64-toolchain/src/`
 - `lib.rs`: `Severity`, `Diagnostic {severity, file, line, column, message}` (line/column from 1; `Display` = `file:l:c: error: msg`), `BuildOutput {success, prg, diagnostics, symbols, debug, log}`, `enum Assembler {KernalKompiler, KickAss(KickAss), Basic, Basic7, Basic35}` with `assemble(source, out_dir)` and `assemble_with(source, out_dir, defines)` (preprocessor symbols; ignored for BASIC), `prepare_output` (creates out dir, canonicalizes, **deletes the old `.prg/.sym/.asminfo.txt/.dbg`** so a failure never leaves a stale PRG), `struct KickAss {java, jar}` (`new`, `with_java`, `version`, `assemble`, `assemble_with` = `-define name` per symbol).
 - `tass.rs` (decision 0056): `Tass {program, case_sensitive}` (`version`, `assemble_with`), `project_symbols` (every symbol, true or false), `parse_messages` (`-E` file), `parse_labels` (VICE labels + dump of constants), `parse_listing` (`-L --line-numbers`: the line/address map). Outputs `<stem>.lst`, `.labels.txt`, `.symbols.txt`. Tests: `tests/tests/tass.rs`, fixtures `tests/fixtures/asm/tass/`.
+- `acme.rs` (decision 0057): `Acme {program, dialect}` (`version`, `assemble_with`, `value_of` = second run that computes the address of a `!pseudopc`), `DIALECTS`, `parse_messages` (error output), `parse_symbols` (symbol list), `segments` (`-v2` log), `Listing::read` (`--report`: frames of files and macros, truncated lines, moved code), `pieces`/`Source` (blocks of a source). Outputs `<stem>.lst`, `.symbols.txt`. Tests: `tests/tests/acme.rs`, fixtures `tests/fixtures/asm/acme/`. The example `denial-of-service.a` supplied with ACME never ends and writes gigabytes: never build it.
 - `asminfo.rs`: `parse_asminfo` reads KickAss `-asminfo errors|files` (`Error;l,c,l,c,fileIdx;msg` + `[files]` table) into `Diagnostic`s. Errors come from this report, not from console text.
 - `symbols.rs`: `Symbol {name, value, is_label}`, `parse_symbols` for KickAss `.sym` (`.label n=$xxxx`, `.const`, namespaces prefix names `ns.name`).
 - `debuginfo.rs`: `DebugInfo {sources, ranges: Vec<LineRange>, breakpoints, basic_lines: Vec<BasicLine>}`, `parse_debug_info` (KickAss `-debugdump`, C64debugger format), `addresses_for(file,line)`, `location_of(addr)` (narrowest range wins), `basic_location(number)`, `same_file`.
@@ -39,7 +40,7 @@ Manual (separate repo folder, NOT inside kernal-studio/): `/home/damien/dev/kern
 
 ## How it works
 
-**Project to assembler.** `.c64/build.toml` holds `assembler = "kernalkompiler" | "kickass" | "64tass"` (`AssemblerKind`, serde lowercase). New projects get KernalKompiler; **a project without `build.toml` is KickAss** (`#[default]`, decision 0006). `App::build`: refuses if a build is running, no main file or extension not `.asm`/`.bas`; `.bas` always uses `Assembler::Basic` (`Basic7` / `Basic35` for a C128 / C16 or Plus4 project) whatever the setting; saves all docs; for KickAss loads `c64.toml` via `Config::load(..).kickass()`, and on error suggests switching to KernalKompiler. Output dir is `<root>/build`, files named after the main file stem.
+**Project to assembler.** `.c64/build.toml` holds `assembler = "kernalkompiler" | "kickass" | "64tass" | "acme"` (`AssemblerKind`, serde lowercase). New projects get KernalKompiler; **a project without `build.toml` is KickAss** (`#[default]`, decision 0006). `App::build`: refuses if a build is running, no main file or extension not `.asm`/`.a`/`.bas` (`project::is_main_source`); `.bas` always uses `Assembler::Basic` (`Basic7` / `Basic35` for a C128 / C16 or Plus4 project) whatever the setting; saves all docs; for KickAss loads `c64.toml` via `Config::load(..).kickass()`, and on error suggests switching to KernalKompiler. Output dir is `<root>/build`, files named after the main file stem.
 
 **Background build.** `CompilePanel::start` spawns a thread named `assembler`, sends `Result<BuildOutput,String>` over an mpsc channel, calls `ctx.request_repaint()`. `poll()` (every frame from `app.rs`) returns `Finished {prg, debug, symbols, run_after}`. `Err(String)` = the build could not even run (missing JAR, I/O); `Ok` with `success=false` = diagnostics to show. On success `app.rs` does `emu.set_symbols(..)`, `bps.set_debug(done.debug)`, `Command::ResetHits`, `sync_breakpoints()` **before** sending `Command::RunPrg` (so a breakpoint can hit at once). Failure opens the Compiler pane. The panel shows diagnostics (click = open file at line:col), `PRG: path (n symbols)`, and the log behind a toggle.
 
@@ -118,6 +119,7 @@ cargo test -p c64-tests --test basic_programs       # needs ROMs ([roms] in c64.
 cargo test -p c64-tests --test basic_35 --test c128  # BASIC 3.5 and 7.0 against their ROMs
 cargo test -p c64-tests --test build_and_run        # KickAss + ROMs, full chain
 cargo test -p c64-tests --test tass                 # 64tass (PATH or [64tass] program)
+cargo test -p c64-tests --test acme                 # ACME (PATH or [acme] program)
 cargo test -p c64-ide project                       # build.toml / AssemblerKind tests
 cargo clippy --workspace --all-targets && cargo fmt --all
 ```
@@ -128,6 +130,7 @@ Tests without their external resources print `SKIPPED` and pass: check the outpu
 - `0025-kickass.md`: Kick Assembler
 - `0026-kernalkompiler.md`: KernalKompiler, the built-in assembler
 - `0056-64tass.md`: 64tass
+- `0057-acme.md`: ACME
 - `0027-basic-programs.md`: BASIC programs
 - `0028-disk-tape-and-cartridge-builds.md`: Disk, tape and cartridge made by the build
 - `0006-projects.md`: Projects and the `.c64/` folder

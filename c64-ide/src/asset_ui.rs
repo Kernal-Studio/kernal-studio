@@ -106,6 +106,8 @@ pub struct AssetEditor {
     pub open: Option<PathBuf>,
     /// Assembler of the project: syntax of the exported source.
     pub assembler: AssemblerKind,
+    /// Folder of the main file of the project.
+    pub main_folder: Option<PathBuf>,
 }
 
 /// State of a file, to know later whether it changed.
@@ -145,6 +147,7 @@ impl AssetEditor {
                 disk,
                 open: None,
                 assembler: AssemblerKind::default(),
+                main_folder: None,
             });
         }
         let editor = if extension == Some(music::EXTENSION) {
@@ -191,6 +194,7 @@ impl AssetEditor {
             disk,
             open: None,
             assembler: AssemblerKind::default(),
+            main_folder: None,
         };
         if empty {
             w.save()?;
@@ -461,7 +465,11 @@ impl AssetEditor {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let export_name = ExportName {
-            import: crate::assets::import_line(self.assembler, &export_name),
+            import: crate::assets::import_line(
+                self.assembler,
+                &asm_path,
+                self.main_folder.as_deref(),
+            ),
             file: export_name,
         };
         let step = context.keyboard.then(|| step_requested(ui)).flatten();

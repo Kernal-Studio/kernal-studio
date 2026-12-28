@@ -16,8 +16,8 @@ Kernal Studio is a desktop application for making programs for the **Commodore 6
 128**, **Commodore 16** and **Plus/4**. Write assembly or BASIC, draw sprites, fonts and pictures,
 compose music, then run and debug the result, all in one place.
 
-- **Nothing else to install to build a program**: an assembler is included. Kick Assembler and
-  64tass can be used too.
+- **Nothing else to install to build a program**: an assembler is included. Kick Assembler,
+  64tass and ACME can be used too.
 - **Build and run with one key** (F5) in an accurate emulator, with disk drive, datasette,
   cartridges, joysticks, mouse and paddles.
 - **Debugger for assembly and BASIC**: breakpoints, steps, watches, memory, rewind.
@@ -76,8 +76,8 @@ sources.
    opens its page.
 
 To use Kick Assembler, install Java and Kick Assembler, give their location in **File > Settings >
-Tools > Assembler**, and choose it in **Project > Project settings**. 64tass works the same way; its
-location is only needed when the system does not find it.
+Tools > Assembler**, and choose it in **Project > Project settings**. 64tass and ACME work the same
+way; their location is only needed when the system does not find them.
 
 ## Your files
 
@@ -100,5 +100,5 @@ To build the application yourself, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE.md). The ROMs, Kick Assembler, 64tass and the original manuals belong to their owners and are
+[MIT](LICENSE.md). The ROMs, Kick Assembler, 64tass, ACME and the original manuals belong to their owners and are
 not part of Kernal Studio.

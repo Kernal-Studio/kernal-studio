@@ -98,7 +98,7 @@ Text of the chapter.
 | Markdown | Result |
 |---|---|
 | paragraph, `**bold**`, `*italic*`, `` `code` `` | as usual; a backslash at the end of a line breaks it |
-| ` ``` ` block | fixed-width font, spaces and lines kept. Name its language after the fence to colour it like the editor: ` ```64tass ` (sources for 64tass), ` ```asm ` (KickAss/KernalKompiler syntax, `//` comments), ` ```asm-classic ` (6510 listings of other assemblers or monitors: `;` comments, capitals allowed), ` ```basic ` (BASIC V2), ` ```basic-7 ` (BASIC 7.0 of the C128), ` ```basic-3.5 ` (C16 and Plus/4); ` ```text ` or nothing for output, tables, diagrams. Another name is an error. A pack with a language needs format 3 (set by the build) |
+| ` ``` ` block | fixed-width font, spaces and lines kept. Name its language after the fence to colour it like the editor: ` ```64tass ` (sources for 64tass), ` ```acme ` (for ACME), ` ```asm ` (KickAss/KernalKompiler syntax, `//` comments), ` ```asm-classic ` (6510 listings of other assemblers or monitors: `;` comments, capitals allowed), ` ```basic ` (BASIC V2), ` ```basic-7 ` (BASIC 7.0 of the C128), ` ```basic-3.5 ` (C16 and Plus/4); ` ```text ` or nothing for output, tables, diagrams. Another name is an error. A pack with a language needs format 3 (set by the build) |
 | `- item` | bulleted list |
 | table with `\|` | first row is the header; alignment is ignored |
 | table whose header cells are all empty | table without header |

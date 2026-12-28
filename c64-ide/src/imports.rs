@@ -1,10 +1,10 @@
 //! Files named by the assembler sources of a project (`#import`, `#importif`,
-//! `.import`, `LoadBinary(…)` and the like; `.include`, `.binary` for 64tass): their paths follow a file or a
+//! `.import`, `LoadBinary(…)` and the like; `.include`, `.binary` for 64tass, `!source`, `!binary` for ACME): their paths follow a file or a
 //! folder that is renamed or moved (decision 0038).
 
 use std::path::{Path, PathBuf};
 
-use crate::highlight::{Language, TokenKind};
+use crate::highlight::{Language, TokenKind, acme};
 
 /// A file or a folder renamed or moved: (old path, new path).
 pub type Renamed = (PathBuf, PathBuf);
@@ -12,7 +12,7 @@ pub type Renamed = (PathBuf, PathBuf);
 /// `text`, the source `file` (its path after the renaming), with the paths it
 /// names updated, and how many were. A path is looked up from the folder of
 /// the source, then from that of the `main` file, where KickAss runs (64tass
-/// only knows the first). `None` if nothing changes.
+/// only knows the first, ACME the second). `None` if nothing changes.
 pub fn update(
     language: Language,
     text: &str,
@@ -21,7 +21,8 @@ pub fn update(
     renamed: &[Renamed],
 ) -> Option<(String, usize)> {
     let main = main.filter(|_| language != Language::Tass);
-    let bases: Vec<Base> = [Some(file), main]
+    let own = (language != Language::Acme || main.is_none()).then_some(file);
+    let bases: Vec<Base> = [own, main]
         .into_iter()
         .flatten()
         .filter_map(|source| {
@@ -42,6 +43,7 @@ pub fn update(
         let before = &text[line..token.range.start];
         let is_file = match language {
             Language::Tass => tass_names_a_file(before),
+            Language::Acme => acme_names_a_file(before),
             _ => names_a_file(before),
         };
         if !is_file {
@@ -105,6 +107,14 @@ fn tass_names_a_file(line: &str) -> bool {
     [".include", ".binclude", ".binary"].contains(&directive)
 }
 
+/// [`names_a_file`] in an ACME source.
+fn acme_names_a_file(line: &str) -> bool {
+    let directive = line.split_whitespace().next_back().unwrap_or("");
+    acme::FILE_DIRECTIVES
+        .iter()
+        .any(|d| directive.eq_ignore_ascii_case(d))
+}
+
 /// Folder from which paths are followed, before and after the renaming.
 struct Base {
     old: PathBuf,
@@ -158,7 +168,7 @@ fn is_absolute(path: &str) -> bool {
 
 /// Path of `target` from the folder `dir`, with `/`; `None` if they have
 /// nothing in common (two Windows drives).
-fn relative(dir: &Path, target: &Path) -> Option<String> {
+pub fn relative(dir: &Path, target: &Path) -> Option<String> {
     let common = dir
         .components()
         .zip(target.components())
@@ -445,6 +455,28 @@ mod tests {
             "        .include \"data/new.asm\" ; data/old.asm\nx .BINARY 'data/new.bin', 2\n\
              a = binary(\"data/new.bin\")\n .text \"data/old.bin\"\n;.include \"data/old.asm\"\n\
              lib .binclude \"data/new.asm\"\n"
+        );
+    }
+
+    /// ACME looks for every file from the folder of the main one.
+    #[test]
+    fn an_acme_source_follows_a_renamed_file() {
+        let tmp = project(&["main.a", "lib/x.a", "data/new.a", "data/new.bin"]);
+        let moved = |ext: &str| {
+            let path = |name: &str| tmp.0.join(format!("{name}.{ext}"));
+            (path("data/old"), path("data/new"))
+        };
+        let renamed = [moved("a"), moved("bin")];
+        let text = "\t!source \"data/old.a\" ; data/old.a\nx !BIN \"data/old.bin\", 2\n\
+                    !text \"data/old.bin\"\n!src \"../data/old.a\"\n";
+        let main = tmp.0.join("main.a");
+        let lib = tmp.0.join("lib/x.a");
+        let (new, count) = update(Language::Acme, text, &lib, Some(&main), &renamed).unwrap();
+        assert_eq!(count, 2);
+        assert_eq!(
+            new,
+            "\t!source \"data/new.a\" ; data/old.a\nx !BIN \"data/new.bin\", 2\n\
+             !text \"data/old.bin\"\n!src \"../data/old.a\"\n"
         );
     }
 }

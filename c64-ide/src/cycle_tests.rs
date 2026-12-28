@@ -275,6 +275,64 @@ fn breakpoints_and_stepping_with_64tass() {
     assert_eq!(at(&snap), ("main.asm".into(), inx));
 }
 
+/// Same with ACME, in ordinary code of an included file, then in a macro.
+#[test]
+fn breakpoints_and_stepping_with_acme() {
+    let Some(cfg) = config().filter(|c| c.has_acme()) else {
+        eprintln!("SKIPPED: ACME or ROMs not configured in c64.toml.");
+        return;
+    };
+    let tmp = TempDir::new();
+    let kind = crate::project::AssemblerKind::Acme;
+    let project = Project::create(&tmp.0, "Acme", ProjectKind::Assembler, kind).unwrap();
+    let main = project.main_path().unwrap();
+    let mut text = std::fs::read_to_string(&main).unwrap();
+    text = text.replacen("    rts", "loop\n    jsr flash\n    +next\n    jmp loop", 1);
+    let line_of = |text: &str, word: &str| text.lines().position(|l| l.contains(word)).unwrap() + 1;
+    text.push_str("    !source \"lib/code.a\"\n");
+    let jmp = line_of(&text, "jmp loop") + 1;
+    std::fs::write(&main, format!("    !source \"lib/macros.a\"\n{text}")).unwrap();
+    std::fs::create_dir(project.root.join("lib")).unwrap();
+    let write = |name: &str, text: &str| {
+        let path = project.root.join("lib").join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    write("macros.a", "!macro next {\n    inx\n}\n");
+    let code = write("code.a", "flash\n    ldy #2\n    inc $d020\n    rts\n");
+
+    let build = cfg
+        .acme()
+        .assemble_with(&main, &project.root.join("build"), &[])
+        .unwrap();
+    assert!(build.success, "{}", build.log);
+    let debug = build.debug.clone().unwrap();
+    let mut bps = crate::breakpoints::Breakpoints::default();
+    bps.set_debug(build.debug.clone());
+    bps.toggle_line(&code, 3);
+    let (roms, _) = cfg.load_roms();
+    let emu = Emulator::start(roms, || {});
+    emu.send(Command::SetBreakpoints(bps.break_map(&Default::default())));
+    emu.send(Command::RunPrg(std::fs::read(build.prg.unwrap()).unwrap()));
+    let at = |snap: &crate::emulator::Snapshot| {
+        let (f, l) = debug.location_of(snap.cpu.pc).unwrap();
+        (f.file_name().unwrap().to_string_lossy().into_owned(), l)
+    };
+    let mut snap = wait_stop(&emu, 0);
+    assert_eq!(at(&snap), ("code.a".into(), 3));
+    assert_eq!(snap.cpu.y, 2);
+    let main_name = main.file_name().unwrap().to_string_lossy().into_owned();
+    for expected in [
+        ("code.a".to_owned(), 4),
+        ("macros.a".to_owned(), 2),
+        (main_name, jmp),
+    ] {
+        emu.send(Command::StepOver);
+        snap = wait_stop(&emu, snap.stop_id);
+        assert_eq!(at(&snap), expected);
+    }
+}
+
 /// On a built program, the disassembly and the
 /// memory view show the symbols of the `.sym` file, and "Go to" accepts a
 /// label.
@@ -866,7 +924,7 @@ fn music_from_the_editor_in_a_program() {
 /// music editors) builds with the built-in assembler, and with KickAss unchanged:
 /// same bytes.
 #[test]
-fn generated_sources_build_with_both_assemblers() {
+fn generated_sources_build_with_every_assembler() {
     use crate::assets::{bitmap::Bitmap, font::Font, music::Music, sprites::SpriteSheet};
     let tmp = TempDir::new();
     let project = Project::create(
@@ -929,6 +987,43 @@ fn generated_sources_build_with_both_assemblers() {
         assert!(read(build) == ours, "64tass gives other bytes");
     } else {
         eprintln!("SKIPPED: no 64tass.");
+    }
+
+    // The same with ACME, from another folder.
+    if config_found.has_acme() {
+        use crate::project::AssemblerKind::Acme;
+        let other = Project::create(&tmp.0, "Acme", ProjectKind::Assembler, Acme).unwrap();
+        std::fs::create_dir(other.root.join("data")).unwrap();
+        let mut lines = std::collections::HashMap::new();
+        for name in ["player", "letters", "tune", "both", "title"] {
+            let text = std::fs::read_to_string(root.join(name).with_extension("asm")).unwrap();
+            let path = other.root.join("data").join(name).with_extension("asm");
+            std::fs::write(&path, crate::assets::source_for(Acme, text)).unwrap();
+            let line = crate::assets::import_line(Acme, &path, Some(&other.root));
+            lines.insert(name, line);
+        }
+        let main = other.main_path().unwrap();
+        let mut text = std::fs::read_to_string(&main).unwrap();
+        text = text.replacen("\nstart\n", "\n* = $0810\nstart\n", 1);
+        let line = |name: &str| lines[name].as_str();
+        text.push_str(&format!(
+            "{}\n* = $2800\n{}\n{}\n{}\n* = $6000\n{}\n",
+            line("player"),
+            line("letters"),
+            line("tune"),
+            line("both"),
+            line("title")
+        ));
+        std::fs::write(&main, text).unwrap();
+        let build = config_found
+            .acme()
+            .assemble_with(&main, &other.root.join("a"), &[])
+            .unwrap();
+        assert!(build.success, "{}", build.log);
+        assert!(build.diagnostics.is_empty(), "{:?}", build.diagnostics);
+        assert!(read(build) == ours, "ACME gives other bytes");
+    } else {
+        eprintln!("SKIPPED: no ACME.");
     }
 
     let Some(cfg) = config() else {
