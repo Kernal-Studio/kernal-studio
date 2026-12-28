@@ -8,8 +8,10 @@
 //! registers) carry the ID $FFFFFFFF. Integers are little-endian.
 
 use std::collections::HashMap;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 const STX: u8 = 0x02;
@@ -20,6 +22,7 @@ const CMD_MEMORY_GET: u8 = 0x01;
 const CMD_MEMORY_SET: u8 = 0x02;
 const CMD_CHECKPOINT_SET: u8 = 0x12;
 const CMD_CHECKPOINT_DELETE: u8 = 0x13;
+const CMD_CHECKPOINT_TOGGLE: u8 = 0x15;
 const CMD_CONDITION_SET: u8 = 0x22;
 const CMD_REGISTERS_GET: u8 = 0x31;
 const CMD_REGISTERS_SET: u8 = 0x32;
@@ -63,8 +66,22 @@ struct Frame {
     body: Vec<u8>,
 }
 
+/// Monitor commands VICE runs when it starts: checkpoint 1 does not stop the
+/// machine, it prints the registers before each instruction. Off until
+/// [`Monitor::run_steps`] needs it.
+const TRACE_COMMANDS: &str = "trace exec 0000 ffff\ncommand 1 \"r\"\ndisable 1\n";
+const TRACE_CHECKPOINT: u32 = 1;
+
+/// Most instructions of one [`Monitor::run_steps`] (the count of the command
+/// is 16 bits).
+pub const MAX_STEPS: u64 = 10_000;
+
 pub struct Monitor {
     stream: TcpStream,
+    /// The same connection, read through a buffer: the frames are tiny.
+    input: BufReader<TcpStream>,
+    /// Registers VICE prints for each instruction (see [`launch`]).
+    printed: Option<mpsc::Receiver<Regs>>,
     next_id: u32,
     /// Register ID → name ("PC", "A", "LIN"…).
     names: HashMap<u8, String>,
@@ -76,6 +93,96 @@ pub struct Monitor {
     /// `xplus4` counts its lines from another place than the TED's
     /// vertical counter: (lines to take off, lines per frame).
     pub line_shift: Option<(u16, u16)>,
+}
+
+/// Starts `command` (an emulator of VICE, with the options of its machine)
+/// without a window, its text monitor on its standard output and its binary
+/// monitor on a free port, and connects to it. The process is killed if
+/// that fails.
+pub fn launch(command: &Command) -> Result<(Child, Monitor), String> {
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .map(|a| a.port())
+        .map_err(|e| format!("free TCP port: {e}"))?;
+    let addr = format!("127.0.0.1:{port}");
+    let dir = crate::workspace_root().join("target").join("traces");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let commands = dir.join(format!("vice-commands-{port}.txt"));
+    std::fs::write(&commands, TRACE_COMMANDS)
+        .map_err(|e| format!("{}: {e}", commands.display()))?;
+    // `stdbuf` (then replaced by VICE): each line comes out at once, else the
+    // last ones would stay in VICE at a stop.
+    let started = Command::new("stdbuf")
+        .arg("-oL")
+        .arg(command.get_program())
+        .args(command.get_args())
+        .args(["-nativemonitor", "-moncommands"])
+        .arg(&commands)
+        .args(["-binarymonitor", "-binarymonitoraddress"])
+        .arg(format!("ip4://{addr}"))
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("starting {}: {e}", command.get_program().display()));
+    let connected = started.and_then(|mut child| {
+        let (send, printed) = mpsc::channel();
+        let output = child.stdout.take().expect("piped");
+        std::thread::spawn(move || read_printed(output, &send));
+        match Monitor::connect(&addr, Duration::from_secs(20)) {
+            Ok(mut monitor) => {
+                monitor.printed = Some(printed);
+                Ok((child, monitor))
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                Err(e)
+            }
+        }
+    });
+    // Read before the monitor answers.
+    let _ = std::fs::remove_file(&commands);
+    connected
+}
+
+/// Sends the registers printed by the text monitor, up to the end of VICE.
+fn read_printed(output: impl Read, send: &mpsc::Sender<Regs>) {
+    let mut output = BufReader::with_capacity(1 << 16, output);
+    let mut line = Vec::new();
+    while matches!(output.read_until(b'\n', &mut line), Ok(n) if n > 0) {
+        if let Some(regs) = printed_regs(&line)
+            && send.send(regs).is_err()
+        {
+            // Nobody listens any more, but VICE must not block.
+            let _ = std::io::copy(&mut output, &mut std::io::sink());
+            return;
+        }
+        line.clear();
+    }
+}
+
+/// The registers in a line of the `r` command:
+/// `.;fd77 55 00 a7 fd 2f 37 00100111 000 008      39320` (PC, A, X, Y, SP,
+/// $00, $01, flags, line, cycle, clock).
+fn printed_regs(line: &[u8]) -> Option<Regs> {
+    let line = std::str::from_utf8(line).ok()?.strip_prefix(".;")?;
+    let mut fields = line.split_ascii_whitespace();
+    let mut number = |radix| u16::from_str_radix(fields.next()?, radix).ok();
+    Some(Regs {
+        pc: number(16)?,
+        a: number(16)? as u8,
+        x: number(16)? as u8,
+        y: number(16)? as u8,
+        sp: number(16)? as u8,
+        port_dir: number(16)? as u8,
+        port: number(16)? as u8,
+        p: number(2)? as u8,
+        line: number(10)?,
+        cycle: number(10)?,
+    })
 }
 
 fn u16_at(b: &[u8], i: usize) -> u16 {
@@ -100,8 +207,11 @@ impl Monitor {
         stream
             .set_read_timeout(Some(Duration::from_secs(30)))
             .map_err(|e| e.to_string())?;
+        let input = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
         let mut m = Self {
             stream,
+            input,
+            printed: None,
             next_id: 0,
             names: HashMap::new(),
             last_regs: None,
@@ -116,7 +226,7 @@ impl Monitor {
 
     fn read_frame(&mut self) -> Result<Frame, String> {
         let mut hdr = [0u8; 12];
-        self.stream
+        self.input
             .read_exact(&mut hdr)
             .map_err(|e| format!("reading from VICE: {e}"))?;
         if hdr[0] != STX {
@@ -124,7 +234,7 @@ impl Monitor {
         }
         let len = u32::from_le_bytes(hdr[2..6].try_into().unwrap()) as usize;
         let mut body = vec![0; len];
-        self.stream
+        self.input
             .read_exact(&mut body)
             .map_err(|e| format!("reading from VICE: {e}"))?;
         let frame = Frame {
@@ -229,18 +339,21 @@ impl Monitor {
                 Some("FL") => r.p = v as u8,
                 Some("00") => r.port_dir = v as u8,
                 Some("01") => r.port = v as u8,
-                Some("LIN") => {
-                    r.line = match self.line_shift {
-                        Some((shift, lines)) => (v + lines - shift) % lines,
-                        None => v,
-                    }
-                }
+                Some("LIN") => r.line = self.shifted_line(v),
                 Some("CYC") => r.cycle = v,
                 _ => {}
             }
             i += size + 1;
         }
         r
+    }
+
+    /// Raster line of the machine for a line as VICE counts them.
+    fn shifted_line(&self, line: u16) -> u16 {
+        match self.line_shift {
+            Some((shift, lines)) => (line + lines - shift) % lines,
+            None => line,
+        }
     }
 
     /// Registers of drive 8 (memspace 1; names as for the computer).
@@ -286,6 +399,62 @@ impl Monitor {
             Some(r) => Ok(r),
             None => self.registers(),
         }
+    }
+
+    /// Runs `count` instructions (at most [`MAX_STEPS`]), like as many
+    /// [`Monitor::step`]; returns the registers after each of them, fewer if
+    /// the CPU jams. VICE does not stop in between, as stops are what takes
+    /// the time: it prints the registers before each instruction, and those
+    /// after the last one come with the stop. Only after [`launch`].
+    pub fn run_steps(&mut self, count: u64) -> Result<Vec<Regs>, String> {
+        assert!((1..=MAX_STEPS).contains(&count));
+        if count == 1 {
+            // Nothing to print but the starting point, which would be left
+            // for the next call to read.
+            return Ok(vec![self.step()?]);
+        }
+        let start = self.registers()?;
+        self.toggle_checkpoint(TRACE_CHECKPOINT, true)?;
+        self.last_regs = None;
+        let [low, high] = (count as u16).to_le_bytes();
+        self.request(CMD_ADVANCE, &[0, low, high])?;
+        self.wait_stopped()?;
+        let end = match self.last_regs {
+            Some(r) => r,
+            None => self.registers()?,
+        };
+        self.toggle_checkpoint(TRACE_CHECKPOINT, false)?;
+        let mut steps = Vec::with_capacity(count as usize);
+        while self.jammed || steps.len() + 1 < count as usize {
+            let wait = Duration::from_millis(if self.jammed { 500 } else { 10_000 });
+            let printed = self.printed.as_ref().ok_or("VICE not started by launch")?;
+            let mut regs = match printed.recv_timeout(wait) {
+                Ok(r) => r,
+                // How many instructions ran before the jam is not known.
+                Err(_) if self.jammed => break,
+                Err(e) => {
+                    return Err(format!(
+                        "VICE printed {} instructions out of {count}: {e}",
+                        steps.len()
+                    ));
+                }
+            };
+            regs.line = self.shifted_line(regs.line);
+            // The starting point is printed too, except after a breakpoint
+            // on it. No instruction ends where it began on the beam.
+            if steps.is_empty() && (regs.line, regs.cycle) == (start.line, start.cycle) {
+                continue;
+            }
+            steps.push(regs);
+        }
+        steps.push(end);
+        Ok(steps)
+    }
+
+    fn toggle_checkpoint(&mut self, id: u32, enabled: bool) -> Result<(), String> {
+        let mut body = id.to_le_bytes().to_vec();
+        body.push(enabled as u8);
+        self.request(CMD_CHECKPOINT_TOGGLE, &body).map(|_| ())
     }
 
     /// Execution breakpoint at `addr` (removed once hit if `temporary`).
@@ -488,6 +657,26 @@ mod tests {
             hdr[10],
             body,
         )
+    }
+
+    #[test]
+    fn printed_registers_are_read() {
+        let line = b".;fd77 55 01 a7 fd 2f 37 00100111 311 008      39320\n";
+        let expected = Regs {
+            pc: 0xfd77,
+            a: 0x55,
+            x: 0x01,
+            y: 0xa7,
+            sp: 0xfd,
+            p: 0x27,
+            port_dir: 0x2f,
+            port: 0x37,
+            line: 311,
+            cycle: 8,
+        };
+        assert_eq!(printed_regs(line), Some(expected));
+        assert_eq!(printed_regs(b"Executing: r\n"), None);
+        assert_eq!(printed_regs(b".;fd77 55 01\n"), None);
     }
 
     /// Fake VICE: available registers, banks, then one step.

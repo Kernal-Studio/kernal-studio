@@ -9,8 +9,11 @@ a choice changes, its record is rewritten in the same change. A new subject gets
 - [0002. English project, translated interface](0002-english-and-translations.md)
 - [0003. Linux, Windows and macOS](0003-platforms-and-packages.md)
 - [0004. Version numbers, About window and releases](0004-versions-and-releases.md)
+- [0053. Watching the dependencies](0053-dependencies.md)
 - [0005. Settings and `c64.toml`](0005-settings.md)
 - [0006. Projects and the `.c64/` folder](0006-projects.md)
+- [0054. Tests of the interface and coverage](0054-tests-of-the-interface.md)
+- [0055. Continuous integration and its build cache](0055-continuous-integration.md)
 
 ## Emulation
 
@@ -39,6 +42,8 @@ a choice changes, its record is rewritten in the same change. A new subject gets
 - [0025. Kick Assembler](0025-kickass.md)
 - [0026. KernalKompiler, the built-in assembler](0026-kernalkompiler.md)
 - [0027. BASIC programs](0027-basic-programs.md)
+- [0056. 64tass](0056-64tass.md)
+- [0057. ACME](0057-acme.md)
 - [0028. Disk, tape and cartridge made by the build](0028-disk-tape-and-cartridge-builds.md)
 
 ## Debugger

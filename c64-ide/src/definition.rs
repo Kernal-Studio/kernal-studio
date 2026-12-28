@@ -9,9 +9,9 @@ use crate::source_symbols;
 /// What has a definition somewhere.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Wanted {
-    /// A name of a KickAss source, with the scopes open where it is used.
+    /// A name of an assembly source, with the scopes open where it is used.
     Name { name: String, scope: Vec<String> },
-    /// The file of an `#import`, as written.
+    /// The file of an `#import` or `.include`, as written.
     Import(String),
     /// A BASIC line number.
     BasicLine(u32),
@@ -27,7 +27,10 @@ pub struct Link {
 /// Link at the byte `byte` (bounds included).
 pub fn link_at(language: Language, tokens: &[Token], text: &str, byte: usize) -> Option<Link> {
     match language {
-        Language::KickAss => import_at(tokens, text, byte).or_else(|| name_at(tokens, text, byte)),
+        Language::KickAss | Language::Tass | Language::Acme => {
+            import_at(language, tokens, text, byte)
+                .or_else(|| name_at(language, tokens, text, byte))
+        }
         Language::Basic | Language::Basic7 | Language::Basic35 => basic_at(tokens, text, byte),
         Language::Plain => None,
     }
@@ -45,15 +48,25 @@ fn line_before(text: &str, byte: usize) -> &str {
     &text[start..byte]
 }
 
-/// The string of `#import "file"`, `#importonce`-free, or `.import source "file"`.
-fn import_at(tokens: &[Token], text: &str, byte: usize) -> Option<Link> {
+/// The string of `#import "file"`, `#importonce`-free, or `.import source "file"`;
+/// of `.include "file"` for 64tass, `!source "file"` for ACME.
+fn import_at(language: Language, tokens: &[Token], text: &str, byte: usize) -> Option<Link> {
     let t = token_at(tokens, byte).filter(|t| t.kind == TokenKind::String)?;
     let before = line_before(text, t.range.start).trim();
-    let is_import = before == "#import"
-        || before == "#include"
-        || before.starts_with(".import") && before.ends_with("source");
+    // A label may come before.
+    let directive = before.split_whitespace().next_back().unwrap_or("");
+    let is_one_of = |all: &[&str]| all.iter().any(|d| directive.eq_ignore_ascii_case(d));
+    let is_import = match language {
+        Language::Tass => is_one_of(&[".include", ".binclude"]),
+        Language::Acme => is_one_of(&["!source", "!src"]),
+        _ => {
+            before == "#import"
+                || before == "#include"
+                || before.starts_with(".import") && before.ends_with("source")
+        }
+    };
     let quoted = &text[t.range.clone()];
-    let file = quoted.trim_matches('"');
+    let file = quoted.trim_matches(['"', '\'']);
     (is_import && !file.is_empty()).then(|| Link {
         range: t.range.clone(),
         wanted: Wanted::Import(file.to_owned()),
@@ -61,7 +74,7 @@ fn import_at(tokens: &[Token], text: &str, byte: usize) -> Option<Link> {
 }
 
 /// A name (`border`, `vic.border`, `:clear(`), not where it is defined.
-fn name_at(tokens: &[Token], text: &str, byte: usize) -> Option<Link> {
+fn name_at(language: Language, tokens: &[Token], text: &str, byte: usize) -> Option<Link> {
     let in_name = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.';
     let start = byte
         - text[..byte]
@@ -72,7 +85,16 @@ fn name_at(tokens: &[Token], text: &str, byte: usize) -> Option<Link> {
     let end = byte + text[byte..].chars().take_while(|&c| in_name(c)).count();
     let name = text[start..end].trim_end_matches('.');
     let end = start + name.len();
-    if !name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
+    // `.name` and `@name` are local names of ACME.
+    let mut start = start;
+    let bare = if language == Language::Acme {
+        start -= usize::from(text[..start].ends_with('@'));
+        name.trim_start_matches('.')
+    } else {
+        name
+    };
+    let name = &text[start..end];
+    if !bare.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
         return None;
     }
     // Words with another meaning (instruction, directive, comment, string…),
@@ -83,7 +105,7 @@ fn name_at(tokens: &[Token], text: &str, byte: usize) -> Option<Link> {
     if other {
         return None;
     }
-    let scope = source_symbols::scope_at(tokens, text, start);
+    let scope = source_symbols::scope_at(language, tokens, text, start);
     Some(Link {
         range: start..end,
         wanted: Wanted::Name {
@@ -119,14 +141,21 @@ pub fn basic_line(tokens: &[Token], text: &str, number: u32) -> Option<usize> {
 
 /// Where `name`, used inside `scope`, is defined: from the innermost scope to
 /// the root, in `current` first, then in `others` (in order). Gives the index
-/// of the file (`None`: `current`) and the bytes of the name there.
+/// of the file (`None`: `current`) and the bytes of the name there. `any_case`:
+/// failing the name as it is written, one with other capitals (64tass).
 pub fn find(
     name: &str,
     scope: &[String],
     current: &[(String, Range<usize>)],
     others: &[&[(String, Range<usize>)]],
+    any_case: bool,
 ) -> Option<(Option<usize>, Range<usize>)> {
-    let name = name.trim_start_matches('@');
+    // The root scope of KickAss; `@name` of ACME is found as it is.
+    let is_known = |n: &str| current.iter().any(|(full, _)| full.ends_with(n));
+    let name = match name.strip_prefix('@') {
+        Some(root) if !is_known(name) => root,
+        _ => name,
+    };
     let fulls: Vec<String> = (0..=scope.len())
         .rev()
         .map(|n| {
@@ -139,6 +168,10 @@ pub fn find(
         places
             .iter()
             .find(|(n, _)| n == full)
+            .or_else(|| {
+                let same = |(n, _): &&(String, _)| n.eq_ignore_ascii_case(full);
+                places.iter().find(same).filter(|_| any_case)
+            })
             .map(|(_, r)| r.clone())
     };
     for full in &fulls {
@@ -233,13 +266,17 @@ mod tests {
     fn search_through_scopes_and_files() {
         let text = "x: nop\n.namespace vic {\n  x: nop\n  .label border = $d020\n}\n";
         let tokens = Language::KickAss.tokenize(text);
-        let current = source_symbols::places(&tokens, text);
+        let current = source_symbols::places(Language::KickAss, &tokens, text);
         let other_text = ".macro clear(a) {\n}\nborder: nop\n";
-        let other = source_symbols::places(&Language::KickAss.tokenize(other_text), other_text);
+        let other = source_symbols::places(
+            Language::KickAss,
+            &Language::KickAss.tokenize(other_text),
+            other_text,
+        );
         let others: Vec<&[(String, Range<usize>)]> = vec![&other];
         let at = |name: &str, scope: &[&str]| {
             let scope: Vec<String> = scope.iter().map(|s| s.to_string()).collect();
-            find(name, &scope, &current, &others)
+            find(name, &scope, &current, &others, false)
         };
         let second_x = text.rfind("x:").unwrap();
         assert_eq!(at("x", &["vic"]), Some((None, second_x..second_x + 1)));
@@ -253,5 +290,62 @@ mod tests {
         );
         assert_eq!(at("clear", &["vic"]).map(|f| f.0), Some(Some(0)));
         assert_eq!(at("nothing", &[]), None);
+    }
+
+    #[test]
+    fn links_of_a_64tass_source() {
+        let text = "        .include 'lib/irq.asm'\nstart   lda #0\n_loop   jmp _loop\n\
+                    \x20       #wait 5\n        jmp START ; start\n        .binary \"x.bin\"\n\
+                    COLOR = 5\n        .text \"irq\"\n";
+        let wanted = |at| link(Language::Tass, text, at).map(|l| l.wanted);
+        assert_eq!(wanted("lib/"), Some(Wanted::Import("lib/irq.asm".into())));
+        let name = |name: &str, scope: &[&str]| {
+            Some(Wanted::Name {
+                name: name.into(),
+                scope: scope.iter().map(|s| (*s).to_owned()).collect(),
+            })
+        };
+        assert_eq!(wanted("_loop\n"), name("_loop", &["start"]));
+        assert_eq!(wanted("wait"), name("wait", &["start"]));
+        assert_eq!(wanted("START"), name("START", &["start"]));
+        for other in ["x.bin", "COLOR", "irq\"", "start\n", "start  "] {
+            assert_eq!(wanted(other), None, "{other}");
+        }
+        let places = source_symbols::places(Language::Tass, &Language::Tass.tokenize(text), text);
+        let at = |any_case| find("START", &[], &places, &[], any_case);
+        let start = text.find("start").unwrap();
+        assert_eq!(at(true), Some((None, start..start + 5)));
+        assert_eq!(at(false), None);
+    }
+
+    #[test]
+    fn links_of_an_acme_source() {
+        let text = "!source \"lib/a.a\"\nx !SRC \"b.a\"\n!bin \"x.bin\"\nstart lda BORDER\n.loop bne .loop ;\n\
+                    @a beq @a ;\nother beq @a !\n!macro set .v { lda #.v ;\n}\n +set 1\n";
+        let tokens = Language::Acme.tokenize(text);
+        let places = source_symbols::places(Language::Acme, &tokens, text);
+        let link = |needle: &str| {
+            let byte = text.find(needle).unwrap() + 2;
+            link_at(Language::Acme, &tokens, text, byte)
+        };
+        let import = |needle: &str| link(needle).map(|l| l.wanted);
+        assert_eq!(import("lib/a.a"), Some(Wanted::Import("lib/a.a".into())));
+        assert_eq!(import("b.a\"\n!bin"), Some(Wanted::Import("b.a".into())));
+        assert_eq!(import("x.bin"), None);
+        let definition = |needle: &str| match link(needle)?.wanted {
+            Wanted::Name { name, scope } => {
+                let (_, range) = find(&name, &scope, &places, &[], false)?;
+                Some((name, range.start))
+            }
+            _ => None,
+        };
+        let at = |name: &str, place: &str| Some((name.to_owned(), text.find(place).unwrap()));
+        assert_eq!(definition(".loop ;"), at(".loop", ".loop bne"));
+        assert_eq!(definition("@a ;"), at("@a", "@a beq"));
+        assert_eq!(definition("@a !"), None, "after another label");
+        assert_eq!(definition(".v ;"), at(".v", ".v {"));
+        assert_eq!(definition("set 1"), at("set", "set .v"));
+        assert_eq!(definition("BORDER"), None);
+        assert_eq!(definition("start"), None, "where it is defined");
     }
 }

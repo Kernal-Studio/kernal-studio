@@ -133,6 +133,53 @@ impl IdeApp {
             .unwrap_or_default()
     }
 
+    /// Assembler of the project; without one, that of the projects that do
+    /// not choose.
+    pub(super) fn project_assembler(&self) -> AssemblerKind {
+        self.project
+            .as_ref()
+            .map(|p| p.build.assembler)
+            .unwrap_or_default()
+    }
+
+    /// Folder of the main file, from which ACME looks for every file.
+    pub(super) fn main_folder(&self) -> Option<PathBuf> {
+        let main = self.project.as_ref()?.main_path()?;
+        Some(main.parent()?.to_path_buf())
+    }
+
+    /// Writes the exports of an asset, as it is on the disk.
+    pub(super) fn export_asset(&self, path: &Path) -> Result<String, String> {
+        let mut asset = AssetEditor::open(path, None, self.project_video())?;
+        asset.assembler = self.project_assembler();
+        asset.export()
+    }
+
+    /// The project changed from one syntax to another (decision 0056): the
+    /// sources already exported by the asset editors are written again.
+    pub(super) fn convert_exports(&mut self) {
+        fn assets(nodes: &[TreeNode], out: &mut Vec<PathBuf>) {
+            for node in nodes {
+                match &node.children {
+                    Some(children) => assets(children, out),
+                    None if asset_ui::is_asset(&node.path) => out.push(node.path.clone()),
+                    None => {}
+                }
+            }
+        }
+        let mut paths = Vec::new();
+        assets(&self.tree, &mut paths);
+        for path in paths {
+            let has_source = crate::assets::own_exports(&path)
+                .iter()
+                .any(|p| p.extension().is_some_and(|e| e == "asm"));
+            if has_source && let Err(e) = self.export_asset(&path) {
+                self.error(e);
+            }
+        }
+        self.refresh_tree();
+    }
+
     /// SID model of the project (or the default one without a project or
     /// when the project does not choose).
     pub(super) fn project_sid_model(&self) -> c64_core::sid::SidModel {
@@ -210,14 +257,16 @@ impl IdeApp {
                 .is_some_and(|e| e.eq_ignore_ascii_case(ext))
         };
         let is_basic = has_extension("bas");
-        if !is_basic && !has_extension("asm") {
+        if !crate::project::is_main_source(&main) {
             self.error(tr!(
-                "Only assembler (.asm) and BASIC (.bas) sources can be built."
+                "Only assembler (.asm, .a) and BASIC (.bas) sources can be built."
             ));
             return;
         }
         let out_dir = project.root.join("build");
         let kind = project.build.assembler;
+        let project_case = project.build.case_sensitive;
+        let dialect = project.build.acme_dialect.clone();
         let c128 = project.config.machine == Some(c64_core::Machine::C128);
         let ted = project.config.machine.is_some_and(|m| m.has_ted());
         let machine = project.config.machine.unwrap_or_default();
@@ -234,6 +283,28 @@ impl IdeApp {
             _ if is_basic && ted => Assembler::Basic35,
             _ if is_basic => Assembler::Basic,
             AssemblerKind::KernalKompiler => Assembler::KernalKompiler,
+            AssemblerKind::Tass => match Config::load(self.emu.config_path()) {
+                Ok(config) => {
+                    let mut tass = config.tass();
+                    tass.case_sensitive = project_case;
+                    Assembler::Tass(tass)
+                }
+                Err(e) => {
+                    self.error(e);
+                    return;
+                }
+            },
+            AssemblerKind::Acme => match Config::load(self.emu.config_path()) {
+                Ok(config) => {
+                    let mut acme = config.acme();
+                    acme.dialect = dialect;
+                    Assembler::Acme(acme)
+                }
+                Err(e) => {
+                    self.error(e);
+                    return;
+                }
+            },
             AssemblerKind::KickAss => {
                 match Config::load(self.emu.config_path()).and_then(|c| c.kickass()) {
                     Ok(ka) => Assembler::KickAss(ka),

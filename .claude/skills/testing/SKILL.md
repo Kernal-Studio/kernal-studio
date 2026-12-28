@@ -12,9 +12,10 @@ description: How Kernal Studio is tested, checked and packaged - unit tests, the
 | `#[cfg(test)]` modules in each crate | Unit tests, no external files. `c64-core/src/cpu/tests.rs`, `c64-toolchain/src/builtin/tests.rs` are separate files. |
 | `c64-i18n/tests/catalogs.rs` | Every `tr!`/`tr_noop!` text translated, no unused/duplicate key, same placeholders (see skill `translate`). |
 | `c64-ide/src/cycle_tests.rs` | End-to-end IDE scenarios without GUI: project → build → emulator thread → breakpoints, stepping (assembly, BASIC V2, BASIC 3.5, 1541), symbols, sprite/font/bitmap/music editors on screen, quick snapshot, both assemblers. Reads only the root `c64.toml` (not `$C64_CONFIG`). Skipped without KickAss and ROMs (Plus/4 and 1541 ROMs for their tests). |
+| `c64-ide/src/app/tests.rs` | The whole application without a window (decision 0054): tabs, session, files changed, renamed, moved, shortcuts, state of the menus, build, breakpoints. No ROM needed. |
 | `tests/` (crate `c64-tests`) | Integration tests needing ROMs/KickAss/VICE; helpers in `tests/src/lib.rs`. |
-| `tests/src/lib.rs` | `load_config()` (root `c64.toml` or `$C64_CONFIG`), `dormann_path()` (`$DORMANN_BIN` first), `boot_c64()`, `boot_c64_with_drive()`, `boot_c128()`, `boot_ted(machine)`, `boot_ted_with_drive(machine)`, `boot_ted_with_1551(machine)`, `ted_screen_lines()`, `run_until_ready()`, `screen_lines()`, `screen_codes()`, `kickass()`, `vic_program(ka, name)` (PRG content, built and read under a lock: use it in tests), `build_vic_program()`, `read_png_rgb()`, `frame_differences()`, `screen_codes_from_capture()`, `screen_text()`, `write_png()`. VICE test programs report on $D7FF: `Memory::debug_cart`. |
-| `tests/src/trace.rs`, `vice_monitor.rs` | Instruction-by-instruction comparison with VICE through its binary monitor. |
+| `tests/src/lib.rs` | `load_config()` (root `c64.toml` or `$C64_CONFIG`), `dormann_path()` (`$DORMANN_BIN` first), `boot_c64()`, `boot_c64_with_drive()`, `boot_c128()`, `boot_ted(machine)`, `boot_ted_with_drive(machine)`, `boot_ted_with_1551(machine)`, `ted_screen_lines()`, `run_until_ready()`, `screen_lines()`, `screen_codes()`, `kickass()`, `vic_program(ka, name)` (PRG content, built and read under a lock: use it in tests), `build_vic_program()`, `read_png_rgb()`, `frame_differences()`, `screen_codes_from_capture()`, `screen_text()`, `write_png()`, `four_at_a_time(items, check)` (long lists of programs on four threads). VICE test programs report on $D7FF: `Memory::debug_cart`. |
+| `tests/src/trace.rs`, `vice_monitor.rs` | Instruction-by-instruction comparison with VICE through its binary monitor. `launch` starts VICE; `Monitor::run_steps` runs up to 10,000 instructions without a stop and reads the registers its text monitor prints (decision 0012). `Session::run_to_ready` boots at full speed, `compare` goes step by step. |
 | `tests/tests/vsf.rs` | VICE snapshots (decision 0014): `dump`/`undump` through the monitor, VICE snapshot loaded here and ours loaded in VICE, then `compare` in lockstep (PAL, NTSC). Ignored `vsf_probe` (many VICE snapshots, to read its tables) and `vsf_pairs` (`VSF_NTSC=1` for NTSC) writes both snapshots at the same instants for a field-by-field diff. |
 | `tests/src/bin/` | `vice_captures` (take VICE reference PNGs, opens a window → Xvfb), `vice_frames`, `vice_trace` (both take `--ntsc` and `--sid 6581|8580`; `vice_frames` also `--new-vic`, `--skip K` and `--dump START LENGTH`; `--plus4`/`--c16` run xplus4, `vice_trace` adds `--catch-up`, `--keep-going`, `--traces`, `vice_frames` accepts `boot` and the `TED_PROGRAMS` names; `vice_captures` captures the TED programs with xplus4), `vice_audio` (sound against VICE's WAV, decision 0010; see skill `improve-emulation`). `tests/tests/vice_traces.rs::sid_programs_match_vice_on_both_models` traces `sid/sid_osc`, `sid_env_write` and `sid_combined` on both SID models. `tests/tests/vice_traces.rs::light_pen_matches_vice_on_both_generations` traces `vic/lightpen.asm` on both generations; `vic/grey_dots.asm` is checked by hand with `vice_frames --new-vic` (no capture). |
 | `tests/tests/*.rs` | `kernal_boot`, `vic_screen`, `vic_modes`, `cia_programs`, `keyboard`, `snapshots`, `drive`, `datasette`, `cartridge`, `basic_programs`, `basic_35` (BASIC 3.5 against the Plus/4 ROM), `build_and_run`, `builtin_assembler`, `dormann`, `vice_traces`, `vsf`, `c128` (boot, BASIC 7.0, VDC, 2 MHz; ignored `boot_matches_x128`), `ted` (C16, Plus/4, 1551, tape). |
@@ -28,7 +29,7 @@ description: How Kernal Studio is tested, checked and packaged - unit tests, the
 ## External files: `c64.toml` at the repository root
 
 Not versioned (`.gitignore`). Template: `c64.example.toml`. The tests read `[roms]` (`kernal`,
-`basic`, `chargen`, optional `drive1541`, `dos1551`, `c128_*` and `plus4_*` ROMs: `tests/tests/ted.rs` boots the Plus/4 and C16 with `boot_ted`), `[kickass] jar`/`java`, `[tests] dormann`,
+`basic`, `chargen`, optional `drive1541`, `dos1551`, `c128_*` and `plus4_*` ROMs: `tests/tests/ted.rs` boots the Plus/4 and C16 with `boot_ted`), `[kickass] jar`/`java`, `[64tass] program` and `[acme] program` (else the PATH), `[tests] dormann`,
 `vice_boot_screen`, `vice`, `vice_references`, `vice_drive` (VICE's 1541 test programs, `vice-drive/` of the
 test resources), `vice_carts` (VICE's cartridge test programs, `vice-carts/`). **A test missing a file prints `SKIPPED` and still
 passes**: after running, grep the output, and say which tests really ran.
@@ -52,7 +53,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
 ```
 
-CI (`.github/workflows/ci.yml`, pull requests or by hand, Linux/Windows/macOS): `cargo fmt --all --check`
+CI (`.github/workflows/ci.yml`, pull requests, pushes to `develop` or by hand, Linux/Windows/macOS): `cargo fmt --all --check`
 (Linux), `cargo clippy --workspace --all-targets --locked -- -D warnings`,
 `cargo test --workspace --locked --no-fail-fast`. So before saying a change is done: fmt,
 clippy with `-D warnings`, tests. Code under `#[cfg(windows)]`/`#[cfg(target_os = "macos")]`
@@ -101,6 +102,31 @@ Add a `#[test]` to `c64-ide/src/cycle_tests.rs` using its `config()` (returns `N
 and `wait_stop()`; it drives `Project`, `Document`, the build and `emulator::Emulator` exactly
 as `app.rs` does, without a window.
 
+### Add a test of the interface
+Add a `#[test]` to `c64-ide/src/app/tests.rs`: `let mut ide = Ide::with_project(&tmp)` (or `Ide::empty`), then
+`ide.press(SC_SAVE)`, `ide.choose(menu, command)`, `ide.act(Action::…)`, `ide.edit(name, text)`,
+`ide.next_second()` (the files are watched every second), `ide.built()`, and assert on `ide.app`, `ide.tabs()`,
+`ide.read(name)`. Never `Action::Delete` (the user's trash) nor a command that opens a native file dialog.
+Then break the code on purpose to see the test fail.
+
+## Coverage
+
+By hand, not in the CI, without a minimum (decision 0054). Once: `rustup component add llvm-tools`,
+`cargo install cargo-llvm-cov cargo-nextest`.
+
+```bash
+cargo llvm-cov nextest -p c64-ide --no-fail-fast      # the interface: about 4 minutes, the build included
+cargo llvm-cov report --html                          # target/llvm-cov/html/index.html, line by line
+cargo llvm-cov nextest --workspace --no-fail-fast     # everything: 7 minutes without the ROMs, 20 with them and VICE
+```
+
+- With `nextest`, one process per test: with `cargo test`, the threads fight over the counters and the
+  emulator tests hardly move.
+- Without the ROMs: from a worktree, which has no `c64.toml`.
+- The measured code is slow: a few tests with a limit in real time fail (`recording_writes_*`,
+  `kernal_boot_reaches_ready`, some `cycle_tests`). Only `cargo test` says whether they pass. `report` still
+  gives the figures.
+
 ## GUI check (real interface)
 
 Never on the user's desktop, never with the user's real configuration. Use the script:
@@ -142,6 +168,13 @@ $S stop                           # kills IDE + Xvfb, fails if ~/.config/kernal-
   `../docs/dist` by default), `.desktop`, `metainfo.xml`; `packaging/macos/package.sh [--docs DIR]` (`.dmg`, +
   `Info.plist`, `.icns`); `packaging/windows/package.ps1 [-Docs DIR]` (`.zip`, + `.ico`, `c64-ide/build.rs` sets the
   icon/version). `packaging/make-icons.py` regenerates the icon files.
+- `packaging/notices.py [--target TRIPLE] DIR` (called by the three scripts, and by the CI for the three
+  systems) writes the licences of the linked crates. "Crates without the text of their licence": find the
+  text in the repository of the crate, at the published commit (`.cargo_vcs_info.json`), add it to
+  `packaging/notices/<name>/` and to `SUPPLEMENTS`; an unknown SPDX identifier goes in `PROOFS`.
+- `packaging/linux/appimage/build.sh` also puts in the AppImage the licences of the system libraries and of the
+  static runtime. "No licence found for the package": name in `licences()` the package of the same sources that has
+  it, or add the text to `appimage/licenses/<package>/`. New `RUNTIME_VERSION`: new `appimage/licenses/runtime-<version>/`.
 - `.github/workflows/release.yml`: on `master`, builds the three packages (without `--docs`: no documentation
   pack inside), then makes the tag and the GitHub release; run by hand it only keeps the artifacts.
   Publishing a version: skill `release`. The Windows and macOS packages were never tried on real machines.
@@ -160,4 +193,4 @@ $S stop                           # kills IDE + Xvfb, fails if ~/.config/kernal-
   (`*.prg`, `*.bin`, `*.rom` are git-ignored for this reason).
 - Artifacts of tests go to `target/<something>/` (`vic-tests`, `vice-frames`, `vice-audio`, `traces`, `crt-screens`, `disk-screens`, `c128-screens`…),
   never into the source tree.
-- Related decisions: 0012 (comparison with VICE, downloading the test files), 0024 (beam position, used by the traces).
+- Related decisions: 0055 (CI and its cache), 0012 (comparison with VICE, downloading the test files), 0024 (beam position, used by the traces).

@@ -33,6 +33,51 @@ impl IdeApp {
         }
     }
 
+    /// The emulator crashed: says so until a new machine is started.
+    pub(super) fn crash_bar(&mut self, ui: &mut Ui) {
+        let mut start = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.colored_label(
+                ui.visuals().error_fg_color,
+                tr!("The emulator stopped because of an internal error."),
+            );
+            if ui
+                .button(tr!("Start a new machine"))
+                .on_hover_text(tr!(
+                    "Same settings and breakpoints. The program in memory, the disk, the tape \
+                     and the cartridge are lost."
+                ))
+                .clicked()
+            {
+                start = true;
+            }
+            crate::about_ui::copy_crash_report(ui);
+        });
+        if start {
+            self.restart_crashed_emulator(ui.ctx());
+        }
+    }
+
+    /// Replaces the machine of a crashed emulator with a new one, stopped,
+    /// with the same settings and breakpoints.
+    pub(super) fn restart_crashed_emulator(&mut self, ctx: &egui::Context) {
+        let old = self.emu.snapshot();
+        let (standard, warp) = (old.timing.standard, old.warp);
+        let drive_on = old.drive_on && !old.drive_1551;
+        self.emu.start_again(ctx);
+        self.apply_video();
+        // What the menus change without touching the project.
+        self.emu.send(Command::SetVideoStandard(standard));
+        self.emu.set_warp(warp);
+        if drive_on {
+            self.emu.send(Command::DrivePower(true));
+        }
+        self.bps.mark_dirty();
+        self.sync_breakpoints();
+        self.last_stop_id = self.emu.snapshot().stop_id;
+        self.info(tr!("New machine ready."));
+    }
+
     /// Saves breakpoints and watched variables in the project.
     pub(super) fn save_debug_state(&mut self) {
         let Some(p) = &self.project else { return };

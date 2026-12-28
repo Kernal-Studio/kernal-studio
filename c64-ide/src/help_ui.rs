@@ -1086,6 +1086,8 @@ impl Renderer<'_> {
         let language = match code.language.as_deref() {
             Some("asm") => Some((Language::KickAss, false)),
             Some("asm-classic") => Some((Language::KickAss, true)),
+            Some("64tass") => Some((Language::Tass, false)),
+            Some("acme") => Some((Language::Acme, false)),
             Some("basic") => Some((Language::Basic, false)),
             Some("basic-7") => Some((Language::Basic7, false)),
             Some("basic-3.5") => Some((Language::Basic35, false)),

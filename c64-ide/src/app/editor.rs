@@ -427,11 +427,11 @@ impl IdeApp {
                 .cloned()
                 .collect();
             let mut found = None;
-            if doc.language == Language::KickAss {
+            if doc.language.is_assembly() {
                 let byte = char_to_byte(&doc.text, cursor.index.0);
                 let tokens = doc.tokens();
                 let data = self.help.hover_data();
-                found = crate::help_topic::topic_at(&tokens, &doc.text, byte, data)
+                found = crate::help_topic::topic_at(doc.language, &tokens, &doc.text, byte, data)
                     .map(|found| (word_rect(output, &doc.text, &found.range), found))
                     .filter(|(rect, _)| rect.contains(p));
             }

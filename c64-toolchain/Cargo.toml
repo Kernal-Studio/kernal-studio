@@ -1,8 +1,9 @@
 [package]
 name = "c64-toolchain"
 version.workspace = true
-edition = "2024"
-description = "Built-in 6510 assembler; runs KickAss, reads its errors and symbols"
+edition.workspace = true
+license.workspace = true
+description = "Built-in 6510 assembler; runs KickAss and 64tass, reads its errors and symbols"
 
 [dependencies]
 c64-core.workspace = true

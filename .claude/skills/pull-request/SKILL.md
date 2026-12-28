@@ -14,8 +14,9 @@ them: branch from `develop`, then a pull request to `develop`. Only `release/vX.
 1. **Hooks**, once per clone: `git config core.hooksPath .githooks`. `pre-commit` refuses commits
    on `master` and `develop`; `pre-push` refuses to push them or a `v*` tag, and unformatted code.
    Never go around them with `--no-verify`.
-2. **Issue**, for a bug or a feature: `gh issue create`. In English, without personal data. A small
-   correction needs none.
+2. **Issue**, for every change, even a small one: `gh issue create`. In English, without personal data. If
+   the change has an impact (behaviour, format, tools, way of working), its decision goes in
+   `docs/decisions/` in the same pull request: the record of the subject rewritten, or a new one.
 3. **Branch** `<type>/<issue>-<name>` (`feat/12-second-drive`, `fix/15-sid-filter`, `docs/…`, `ci/…`):
    `git fetch origin && git switch -c fix/15-sid-filter origin/develop`. `release/` is reserved. If the
    user has changes in progress, do not carry them along: `git worktree add` in another folder.
@@ -34,7 +35,8 @@ them: branch from `develop`, then a pull request to `develop`. Only `release/vX.
      | none | Other changes | PATCH |
 
 6. **CI** (`.github/workflows/ci.yml`): formatting, clippy and tests on the three systems, on each push to
-   the pull request. No package is built. `manual.yml` only warns about the pages of the manual to look at (skill `user-manual`). Fix what is red; rerun a job only when its runner failed.
+   the pull request, and on `develop` after a merge, which fills the cache the pull requests read. No package is built. When `Cargo.lock`, a `Cargo.toml` or `deny.toml` changes, `dependencies.yml` runs `cargo deny check`
+   (vulnerabilities, licences; decision 0053). `manual.yml` only warns about the pages of the manual to look at (skill `user-manual`). Fix what is red; rerun a job only when its runner failed.
 7. **Merge**, when the user asks for it: `gh pr merge <n> --merge --delete-branch`. Always a merge commit,
    never a squash or a rebase: `packaging/release.py` finds what a release contains from them.
 8. **Mark the issues** the pull request closes, once merged:

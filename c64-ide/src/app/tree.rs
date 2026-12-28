@@ -153,7 +153,7 @@ pub(super) fn drag_ghost(ctx: &egui::Context, name: String) {
 pub(super) fn file_symbol(path: &Path) -> crate::icons::Symbol {
     use crate::icons::Symbol;
     match Language::from_path(path) {
-        Language::KickAss => return Symbol::AsmFile,
+        Language::KickAss | Language::Tass | Language::Acme => return Symbol::AsmFile,
         Language::Basic | Language::Basic7 | Language::Basic35 => return Symbol::BasicFile,
         Language::Plain => {}
     }

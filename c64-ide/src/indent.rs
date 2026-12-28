@@ -42,14 +42,19 @@ pub fn pad_to_stop(line: &str, width: usize) -> String {
 
 /// Code lines indented by one tab, comments aligned on the same tab stop
 /// (the first one after the longest line). Lines without indentation
-/// (`label:`) start with `!`.
+/// (`label:`) start with `!`; a tab keeps the one of an indented `!byte`.
 pub fn code_block(lines: &[(&str, &str)], width: usize) -> String {
+    code_block_with(lines, width, "//")
+}
+
+/// [`code_block`] with another start of comment.
+pub fn code_block_with(lines: &[(&str, &str)], width: usize, mark: &str) -> String {
     let code: Vec<String> = lines
         .iter()
         .map(|(c, _)| match c.strip_prefix('!') {
             Some(label) => label.to_string(),
             None if c.is_empty() => String::new(),
-            None => format!("{}{c}", unit(width)),
+            None => format!("{}{}", unit(width), c.strip_prefix('\t').unwrap_or(c)),
         })
         .collect();
     let longest = code
@@ -67,7 +72,7 @@ pub fn code_block(lines: &[(&str, &str)], width: usize) -> String {
                 format!("{c}\n")
             } else {
                 let pad = column - c.chars().count();
-                format!("{c}{}// {comment}\n", " ".repeat(pad))
+                format!("{c}{}{mark} {comment}\n", " ".repeat(pad))
             }
         })
         .collect()
@@ -148,6 +153,44 @@ pub fn untab(text: &mut String, sel: (usize, usize), width: usize) -> (usize, us
         text.replace_range(start..start + n, "");
     }
     whole_lines(text, lines[0], lines.len())
+}
+
+/// Comments the lines of the selection with `mark`; if they all are,
+/// removes it. Blank lines do not count.
+pub fn toggle_comment(text: &mut String, sel: (usize, usize), mark: &str) -> (usize, usize) {
+    let (a, b) = (byte_of(text, sel.0), byte_of(text, sel.1));
+    let all = selected_lines(text, a, b);
+    let blanks = |text: &str, start: usize| {
+        let line = &text[start..line_end(text, start)];
+        line.len() - line.trim_start_matches([' ', '\t']).len()
+    };
+    let filled = |start: &usize| !text[*start..line_end(text, *start)].trim().is_empty();
+    let lines: Vec<usize> = all.iter().copied().filter(filled).collect();
+    let is_comment = |start: &usize| text[start + blanks(text, *start)..].starts_with(mark);
+    let remove = lines.iter().all(is_comment);
+    // The marks are aligned on the line the least indented.
+    let least = lines.iter().map(|s| blanks(text, *s)).min().unwrap_or(0);
+    let mut cursor = sel;
+    for &start in lines.iter().rev() {
+        let at = start + if remove { blanks(text, start) } else { least };
+        let place = char_of(text, at);
+        if remove {
+            let space = usize::from(text[at + mark.len()..].starts_with(' '));
+            let n = mark.len() + space;
+            text.replace_range(at..at + n, "");
+            let shift = |c: usize| if c > place { (c - n).max(place) } else { c };
+            cursor = (shift(cursor.0), shift(cursor.1));
+        } else {
+            text.insert_str(at, &format!("{mark} "));
+            let n = mark.len() + 1;
+            let shift = |c: usize| if c >= place { c + n } else { c };
+            cursor = (shift(cursor.0), shift(cursor.1));
+        }
+    }
+    if all.len() == 1 {
+        return cursor;
+    }
+    whole_lines(text, all[0], all.len())
 }
 
 /// Indentation bytes to remove at the start of the line to go back to the
@@ -296,6 +339,27 @@ mod tests {
         let (back, sel) = run(|t, s| untab(t, s, 4), &out, sel);
         assert_eq!(back, "a\n\n    b\nc\n");
         assert_eq!(sel, (0, 9));
+    }
+
+    #[test]
+    fn comments_of_the_selected_lines() {
+        let toggle = |text: &str, sel: (usize, usize), mark: &str| {
+            let mut text = text.to_owned();
+            let sel = toggle_comment(&mut text, sel, mark);
+            (text, sel)
+        };
+        // One line: the cursor stays on its character.
+        let (text, sel) = toggle("  lda #1\nrts", (4, 4), ";");
+        assert_eq!((text.as_str(), sel), ("  ; lda #1\nrts", (6, 6)));
+        let (text, sel) = toggle(&text, sel, ";");
+        assert_eq!((text.as_str(), sel), ("  lda #1\nrts", (4, 4)));
+        assert_eq!(toggle("  ;x", (3, 3), ";"), ("  x".into(), (2, 2)));
+        // Several: aligned, blank ones left alone.
+        let source = "é:\n    nop\n\n        // a\nrts";
+        let (text, sel) = toggle(source, (3, 22), "//");
+        assert_eq!(text, "é:\n    // nop\n\n    //     // a\nrts");
+        assert_eq!(toggle(&text, sel, "//").0, source);
+        assert_eq!(toggle("\n", (0, 0), ";"), ("\n".into(), (0, 0)));
     }
 
     #[test]

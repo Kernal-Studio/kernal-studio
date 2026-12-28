@@ -1,0 +1,7 @@
+; Paths start from the folder of the main file, not from this one.
+	!source "lib/text.a"
+!zone draw
+draw_char
+	lda text,x
+	sta SCREEN + 15 * 40,x
+.end	rts

@@ -12,8 +12,8 @@ use c64_i18n::tr;
 use egui::{Color32, Event, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 
 use crate::asset_ui::{
-    EditorAction, Imported, Step, Undo, c64_color, color_combo, color_name, export_tools,
-    history_buttons, pick_import, tool_spacing,
+    EditorAction, ExportName, Imported, Step, Undo, c64_color, color_combo, color_name,
+    export_tools, history_buttons, pick_import, tool_spacing,
 };
 use crate::assets::bitmap::{self, Bitmap, Clash, HEIGHT, WIDTH};
 use crate::assets::pixels::{Block, CellRect};
@@ -417,7 +417,7 @@ impl BitmapEditor {
         &mut self,
         ui: &mut Ui,
         path: &Path,
-        export_name: &str,
+        export_name: &ExportName,
         step: Option<Step>,
         keyboard: bool,
     ) -> EditorAction {

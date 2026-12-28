@@ -50,7 +50,15 @@
 "this JAR is not KickAss ({detail})" = "ce JAR n'est pas KickAss ({detail})"
 "KickAss.jar not found: {path} (see File ▸ Settings ▸ Tools ▸ Assembler)" = "KickAss.jar introuvable : {path} (voir Fichier ▸ Paramètres ▸ Outils ▸ Assembleur)"
 "Invalid source name: {path}" = "Nom de source invalide : {path}"
-"KickAss failed ({status})" = "KickAss a échoué ({status})"
+"{name} failed ({status})" = "{name} a échoué ({status})"
+
+# tass.rs
+"ACME not found: {path} (see File ▸ Settings ▸ Tools ▸ Assembler)" = "ACME introuvable : {path} (voir Fichier ▸ Paramètres ▸ Outils ▸ Assembleur)"
+"this program is not ACME ({path})" = "ce programme n'est pas ACME ({path})"
+"The address of this !pseudopc block uses a local name: no breakpoint nor stepping inside." = "L'adresse de ce bloc !pseudopc utilise un nom local : ni point d'arrêt ni pas à pas à l'intérieur."
+"this name is defined by the project settings" = "ce nom est défini par les paramètres du projet"
+"64tass not found: {path} (see File ▸ Settings ▸ Tools ▸ Assembler)" = "64tass introuvable : {path} (voir Fichier ▸ Paramètres ▸ Outils ▸ Assembleur)"
+"this program is not 64tass ({path})" = "ce programme n'est pas 64tass ({path})"
 
 # builtin/ (KernalKompiler, the built-in assembler)
 "Comment not closed: '*/' is missing" = "Commentaire non fermé : « */ » manque"

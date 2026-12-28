@@ -1,25 +1,28 @@
 //! Files named by the assembler sources of a project (`#import`, `#importif`,
-//! `.import`, `LoadBinary(…)` and the like): their paths follow a file or a
+//! `.import`, `LoadBinary(…)` and the like; `.include`, `.binary` for 64tass, `!source`, `!binary` for ACME): their paths follow a file or a
 //! folder that is renamed or moved (decision 0038).
 
 use std::path::{Path, PathBuf};
 
-use crate::highlight::{Language, TokenKind};
+use crate::highlight::{Language, TokenKind, acme};
 
 /// A file or a folder renamed or moved: (old path, new path).
 pub type Renamed = (PathBuf, PathBuf);
 
 /// `text`, the source `file` (its path after the renaming), with the paths it
 /// names updated, and how many were. A path is looked up from the folder of
-/// the source, then from that of the `main` file, where KickAss runs. `None`
-/// if nothing changes.
+/// the source, then from that of the `main` file, where KickAss runs (64tass
+/// only knows the first, ACME the second). `None` if nothing changes.
 pub fn update(
+    language: Language,
     text: &str,
     file: &Path,
     main: Option<&Path>,
     renamed: &[Renamed],
 ) -> Option<(String, usize)> {
-    let bases: Vec<Base> = [Some(file), main]
+    let main = main.filter(|_| language != Language::Tass);
+    let own = (language != Language::Acme || main.is_none()).then_some(file);
+    let bases: Vec<Base> = [own, main]
         .into_iter()
         .flatten()
         .filter_map(|source| {
@@ -32,16 +35,23 @@ pub fn update(
     let mut out = String::with_capacity(text.len());
     let mut copied = 0;
     let mut count = 0;
-    for token in Language::KickAss.tokenize(text) {
+    for token in language.tokenize(text) {
         if token.kind != TokenKind::String {
             continue;
         }
         let line = text[..token.range.start].rfind('\n').map_or(0, |i| i + 1);
-        if !names_a_file(&text[line..token.range.start]) {
+        let before = &text[line..token.range.start];
+        let is_file = match language {
+            Language::Tass => tass_names_a_file(before),
+            Language::Acme => acme_names_a_file(before),
+            _ => names_a_file(before),
+        };
+        if !is_file {
             continue;
         }
         let literal = &text[token.range.clone()];
-        let (Some(open), Some(close)) = (literal.find('"'), literal.rfind('"')) else {
+        let quote = if literal.starts_with('\'') { '\'' } else { '"' };
+        let (Some(open), Some(close)) = (literal.find(quote), literal.rfind(quote)) else {
             continue;
         };
         if open == close {
@@ -84,6 +94,25 @@ fn names_a_file(line: &str) -> bool {
             .map_or(call, |i| &call[i + 1..]);
         ["LoadBinary", "LoadPicture", "LoadSid"].contains(&name)
     })
+}
+
+/// [`names_a_file`] in a 64tass source.
+fn tass_names_a_file(line: &str) -> bool {
+    let line = line.trim_end().to_ascii_lowercase();
+    if let Some(call) = line.strip_suffix('(') {
+        let name = call.trim_end().strip_suffix("binary");
+        return name.is_some_and(|b| !b.ends_with(|c: char| c.is_alphanumeric() || c == '_'));
+    }
+    let directive = line.split_whitespace().next_back().unwrap_or("");
+    [".include", ".binclude", ".binary"].contains(&directive)
+}
+
+/// [`names_a_file`] in an ACME source.
+fn acme_names_a_file(line: &str) -> bool {
+    let directive = line.split_whitespace().next_back().unwrap_or("");
+    acme::FILE_DIRECTIVES
+        .iter()
+        .any(|d| directive.eq_ignore_ascii_case(d))
 }
 
 /// Folder from which paths are followed, before and after the renaming.
@@ -139,7 +168,7 @@ fn is_absolute(path: &str) -> bool {
 
 /// Path of `target` from the folder `dir`, with `/`; `None` if they have
 /// nothing in common (two Windows drives).
-fn relative(dir: &Path, target: &Path) -> Option<String> {
+pub fn relative(dir: &Path, target: &Path) -> Option<String> {
     let common = dir
         .components()
         .zip(target.components())
@@ -232,7 +261,14 @@ mod tests {
              .text \"assets/hector.sprites.bin\"\n\
              .import binary \"assets/other.bin\"\n\
              .import binary \"hector.sprites.bin\"\n";
-        let (new, count) = update(text, &tmp.0.join("main.asm"), None, &renamed).unwrap();
+        let (new, count) = update(
+            Language::KickAss,
+            text,
+            &tmp.0.join("main.asm"),
+            None,
+            &renamed,
+        )
+        .unwrap();
         assert_eq!(count, 4);
         assert_eq!(
             new,
@@ -245,7 +281,16 @@ mod tests {
              .import binary \"assets/other.bin\"\n\
              .import binary \"hector.sprites.bin\"\n"
         );
-        assert_eq!(update(&new, &tmp.0.join("main.asm"), None, &renamed), None);
+        assert_eq!(
+            update(
+                Language::KickAss,
+                &new,
+                &tmp.0.join("main.asm"),
+                None,
+                &renamed
+            ),
+            None
+        );
     }
 
     #[test]
@@ -253,6 +298,7 @@ mod tests {
         let tmp = project(&["main.asm", "code/a.asm", "code/b.asm", "data/x.bin"]);
         let renamed = [(tmp.0.join("lib"), tmp.0.join("code"))];
         let (new, _) = update(
+            Language::KickAss,
             "#import \"lib/a.asm\"",
             &tmp.0.join("main.asm"),
             None,
@@ -262,7 +308,14 @@ mod tests {
         assert_eq!(new, "#import \"code/a.asm\"");
         // From a source of the folder: only a path that goes out and back.
         let text = "#import \"b.asm\"\n#import \"../lib/b.asm\"\n.import binary \"../data/x.bin\"";
-        let (new, count) = update(text, &tmp.0.join("code/a.asm"), None, &renamed).unwrap();
+        let (new, count) = update(
+            Language::KickAss,
+            text,
+            &tmp.0.join("code/a.asm"),
+            None,
+            &renamed,
+        )
+        .unwrap();
         assert_eq!(count, 1);
         assert_eq!(new, text.replace("../lib/", "../code/"));
     }
@@ -274,16 +327,29 @@ mod tests {
         let source = tmp.0.join("lib/a.asm");
         let main = tmp.0.join("main.asm");
         let text = ".import binary \"old.bin\"";
-        assert_eq!(update(text, &source, None, &renamed), None);
-        let (new, _) = update(text, &source, Some(&main), &renamed).unwrap();
+        assert_eq!(
+            update(Language::KickAss, text, &source, None, &renamed),
+            None
+        );
+        let (new, _) = update(Language::KickAss, text, &source, Some(&main), &renamed).unwrap();
         assert_eq!(new, ".import binary \"new.bin\"");
         // An absolute path stays absolute.
         let quoted = |name: &str| format!("#import \"{}\"", tmp.0.join(name).display());
-        let (new, _) = update(&quoted("old.bin"), &source, None, &renamed).unwrap();
+        let (new, _) = update(
+            Language::KickAss,
+            &quoted("old.bin"),
+            &source,
+            None,
+            &renamed,
+        )
+        .unwrap();
         assert_eq!(new, quoted("new.bin"));
         // Another file of the same name, next to the source.
         std::fs::write(tmp.0.join("lib/old.bin"), "").unwrap();
-        assert_eq!(update(text, &source, Some(&main), &renamed), None);
+        assert_eq!(
+            update(Language::KickAss, text, &source, Some(&main), &renamed),
+            None
+        );
     }
 
     #[test]
@@ -302,7 +368,14 @@ mod tests {
         let new = |text: &str, file: &str, renamed: &[Renamed]| {
             let main = tmp.0.join("main.asm");
             let text = format!("#import \"{text}\"");
-            let new = update(&text, &tmp.0.join(file), Some(&main), renamed)?.0;
+            let new = update(
+                Language::KickAss,
+                &text,
+                &tmp.0.join(file),
+                Some(&main),
+                renamed,
+            )?
+            .0;
             Some(new.split('"').nth(1).unwrap().to_owned())
         };
         assert_eq!(
@@ -344,7 +417,7 @@ mod tests {
         let main = tmp.0.join("src/main.asm");
         let renamed = [(tmp.0.join("main.asm"), main.clone())];
         let text = "#import \"code/lib/a.asm\"\n.import binary \"gfx/a.bin\"";
-        let (new, count) = update(text, &main, Some(&main), &renamed).unwrap();
+        let (new, count) = update(Language::KickAss, text, &main, Some(&main), &renamed).unwrap();
         assert_eq!(count, 2);
         assert_eq!(
             new,
@@ -353,13 +426,57 @@ mod tests {
         // KickAss runs in the folder of the main file.
         let library = tmp.0.join("code/lib/a.asm");
         let text = ".import binary \"gfx/a.bin\"";
-        let (new, _) = update(text, &library, Some(&main), &renamed).unwrap();
+        let (new, _) = update(Language::KickAss, text, &library, Some(&main), &renamed).unwrap();
         assert_eq!(new, ".import binary \"../gfx/a.bin\"");
 
         let renamed = [(tmp.0.join("lib"), tmp.0.join("code/lib"))];
         let text = "#import \"b.asm\"\n.import binary \"../gfx/a.bin\"";
-        let (new, count) = update(text, &library, None, &renamed).unwrap();
+        let (new, count) = update(Language::KickAss, text, &library, None, &renamed).unwrap();
         assert_eq!(count, 1);
         assert_eq!(new, "#import \"b.asm\"\n.import binary \"../../gfx/a.bin\"");
+    }
+
+    #[test]
+    fn a_64tass_source_follows_a_renamed_file() {
+        let tmp = project(&["main.asm", "data/new.asm", "data/new.bin"]);
+        let moved = |ext: &str| {
+            let path = |name: &str| tmp.0.join(format!("{name}.{ext}"));
+            (path("data/old"), path("data/new"))
+        };
+        let renamed = [moved("asm"), moved("bin")];
+        let text = "        .include \"data/old.asm\" ; data/old.asm\nx .BINARY 'data/old.bin', 2\n\
+                    a = binary(\"data/old.bin\")\n .text \"data/old.bin\"\n;.include \"data/old.asm\"\n\
+                    lib .binclude \"data/old.asm\"\n";
+        let main = tmp.0.join("main.asm");
+        let (new, count) = update(Language::Tass, text, &main, None, &renamed).unwrap();
+        assert_eq!(count, 4);
+        assert_eq!(
+            new,
+            "        .include \"data/new.asm\" ; data/old.asm\nx .BINARY 'data/new.bin', 2\n\
+             a = binary(\"data/new.bin\")\n .text \"data/old.bin\"\n;.include \"data/old.asm\"\n\
+             lib .binclude \"data/new.asm\"\n"
+        );
+    }
+
+    /// ACME looks for every file from the folder of the main one.
+    #[test]
+    fn an_acme_source_follows_a_renamed_file() {
+        let tmp = project(&["main.a", "lib/x.a", "data/new.a", "data/new.bin"]);
+        let moved = |ext: &str| {
+            let path = |name: &str| tmp.0.join(format!("{name}.{ext}"));
+            (path("data/old"), path("data/new"))
+        };
+        let renamed = [moved("a"), moved("bin")];
+        let text = "\t!source \"data/old.a\" ; data/old.a\nx !BIN \"data/old.bin\", 2\n\
+                    !text \"data/old.bin\"\n!src \"../data/old.a\"\n";
+        let main = tmp.0.join("main.a");
+        let lib = tmp.0.join("lib/x.a");
+        let (new, count) = update(Language::Acme, text, &lib, Some(&main), &renamed).unwrap();
+        assert_eq!(count, 2);
+        assert_eq!(
+            new,
+            "\t!source \"data/new.a\" ; data/old.a\nx !BIN \"data/new.bin\", 2\n\
+             !text \"data/old.bin\"\n!src \"../data/old.a\"\n"
+        );
     }
 }

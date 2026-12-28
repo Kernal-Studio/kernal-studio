@@ -49,7 +49,8 @@ debug it, all in one application.
   music: an unmodified file reloads by itself; a modified one lets you choose between the version on disk and yours.
 - Nothing is lost by accident: unsaved changes are always pointed out before closing.
 - **Recovery after a crash**: unsaved changes are offered when the project is next opened, and
-  the crash report is kept for a bug report.
+  the crash report is kept for a bug report. If only the emulator crashes, a new machine starts
+  with the same settings and breakpoints, without leaving the IDE.
 
 ## Code editor
 
@@ -58,6 +59,7 @@ debug it, all in one application.
 - **Tabs and split view**: as many areas as wanted, side by side or one above the other. The
   same file can be shown in several of them.
 - **Folding** of indented blocks and of regions (`//region Description` … `//endregion`).
+- **Commenting** of the selected lines, and back, with one key.
 - **Find and replace** in the file, with match case and whole word, and **in the whole project**,
   with a preview where files and lines can be left out.
 - **Completion** while typing: instructions, directives, BASIC keywords of the computer, and the
@@ -87,6 +89,10 @@ debug it, all in one application.
 - **KernalKompiler**, the included assembler: constants, labels, data, text in several encodings,
   binary and source imports, conditional assembly, illegal opcodes, clear error messages.
 - **Kick Assembler**, for projects that need macros, loops and scripts (installed separately).
+- **64tass**, for sources in the Turbo Assembler syntax (installed separately): colouring, folding,
+  completion, help, breakpoints and exports of the editors follow the assembler of the project.
+- **ACME**, for sources in its syntax, `.a` files included (installed separately), with the same help from
+  the editor and the debugger. Sources written for its older versions build too.
 - What KernalKompiler accepts is also valid for Kick Assembler: a project can move from one to
   the other without rewriting.
 - The source can tell which machine and which video standard it is built for.
@@ -247,7 +253,8 @@ The exported files are renamed, moved and deleted with their picture or music.
 - **F1** on an instruction or a directive opens its page.
 - **Available manuals**, free, in English and French: Kernal Studio itself, BASIC V2, KernalKompiler, C64 memory map,
   VIC-II, SID, CIA, KERNAL routines, peripherals and file formats, character sets, Commodore 128,
-  C16 and Plus/4, 6510, 65C02 and DTV instructions, Kick Assembler directives.
+  C16 and Plus/4, 6510, 65C02 and DTV instructions, Kick Assembler,
+  64tass and ACME directives.
 - **Download and update** them from the settings, or **import** documentation packs of your own.
 
 ## Interface and settings
@@ -281,6 +288,7 @@ On macOS, Cmd replaces Ctrl, except in Ctrl+Space and Ctrl+Tab.
 | F3 / Shift+F3 | Next / previous result |
 | Ctrl+Shift+F / Ctrl+Shift+H | Find / replace in the project |
 | Ctrl+G | Go to line |
+| Ctrl+Shift+K | Comment or uncomment lines |
 | Ctrl+Shift+Space | Suggest words |
 | F2 or Ctrl+click / Alt+Left | Go to definition / go back |
 | Ctrl+Shift+click | Show the address in the Memory panel |
@@ -324,7 +332,8 @@ On macOS, Cmd replaces Ctrl, except in Ctrl+Space and Ctrl+Tab.
 - **Linux**: installation script, or AppImage (a single file, nothing to install).
 - **Windows** and **macOS**: packages exist but have not been tried on real machines yet.
 - **ROMs of the machines**: not supplied. Give the location of yours in the settings.
-- **Optional**: Java and Kick Assembler, for the projects that use it; Git, for the Git panel.
+- **Optional**: Java and Kick Assembler, 64tass or ACME, for the projects that use them; Git, for the
+  Git panel.
 
 ## Current limits
 

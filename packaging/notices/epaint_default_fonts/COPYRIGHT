@@ -1,0 +1,8 @@
+Fonts of this crate, embedded in the program, with the notices found in their files:
+
+Hack-Regular.ttf: see Hack-Regular.txt.
+Ubuntu-Light.ttf: Copyright 2011 Canonical Ltd. Licensed under the Ubuntu Font Licence 1.0.
+  Ubuntu and Canonical are registered trademarks of Canonical Ltd.
+NotoEmoji-Regular.ttf: Copyright 2013 Google Inc. All Rights Reserved. Noto is a trademark
+  of Google Inc. Licensed under the SIL Open Font License, Version 1.1.
+emoji-icon-font.ttf and egui-icons.ttf: see emoji-icon-font-mit-license.txt.

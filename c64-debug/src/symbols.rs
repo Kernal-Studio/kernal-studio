@@ -94,6 +94,14 @@ impl SymbolTable {
     pub fn value_of(&self, name: &str) -> Option<u16> {
         self.by_name.get(name).copied()
     }
+
+    /// Value of a symbol written with other capitals, if they all agree.
+    pub fn value_of_any_case(&self, name: &str) -> Option<u16> {
+        let same = |(n, _): &(&String, &u16)| n.eq_ignore_ascii_case(name);
+        let mut values = self.by_name.iter().filter(same).map(|(_, v)| *v);
+        let first = values.next()?;
+        values.all(|v| v == first).then_some(first)
+    }
 }
 
 /// `$C000` or `C000` in hexadecimal, `#49152` in decimal, `%1010` in binary.

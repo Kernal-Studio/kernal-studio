@@ -1,0 +1,52 @@
+# What the crates of Cargo.lock must respect (decision 0053): `cargo deny check`, run by
+# .github/workflows/dependencies.yml.
+
+[graph]
+# The systems of the published packages (decision 0003).
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+]
+all-features = true
+
+[advisories]
+# Vulnerabilities, unsound code and crates without a maintainer, from the RustSec database.
+yanked = "deny"
+unmaintained = "workspace"
+# Accepted for now, each with its reason. The check warns about those that no longer match: remove them.
+ignore = [
+    { id = "RUSTSEC-2026-0724", reason = "zbus 5, on Linux only: another program of the same user could cut the IDE off from screen readers, nothing more. Corrected in zbus 6.9, which accesskit (egui) does not accept yet." },
+]
+
+[licenses]
+# Licences that let the packages stay under the MIT licence. Not in the list, so refused: GPL,
+# LGPL, AGPL. A crate under a choice of licences needs only one of them here.
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    # Fonts of egui.
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+
+[bans]
+# egui and its neighbours bring several versions of the same crates: nothing to do about it.
+multiple-versions = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

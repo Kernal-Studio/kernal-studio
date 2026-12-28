@@ -68,6 +68,8 @@ pub(super) const SC_COMPLETE: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::CTRL.plus(Modifiers::SHIFT), Key::Space);
 /// Ctrl, also on macOS, where Cmd+Space belongs to the system.
 pub(super) const SC_SEARCH: KeyboardShortcut = KeyboardShortcut::new(Modifiers::CTRL, Key::Space);
+pub(super) const SC_COMMENT: KeyboardShortcut =
+    KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::K);
 pub(super) const SC_FIND_IN_PROJECT: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::F);
 pub(super) const SC_REPLACE_IN_PROJECT: KeyboardShortcut =
@@ -179,6 +181,7 @@ impl IdeApp {
         let mut open_find = None;
         let mut find_request = None;
         let mut go_to_definition = false;
+        let mut comment = false;
         ctx.input_mut(|i| {
             if i.consume_shortcut(&SC_GO_BACK) {
                 self.go_back();
@@ -215,6 +218,9 @@ impl IdeApp {
                 }
                 if i.consume_shortcut(&SC_GO_TO_DEFINITION) {
                     go_to_definition = true;
+                }
+                if i.consume_shortcut(&SC_COMMENT) {
+                    comment = true;
                 }
                 if i.consume_shortcut(&SC_FIND_NEXT) {
                     find_request = Some(find::Request::Next);
@@ -343,6 +349,9 @@ impl IdeApp {
         }
         if let Some(request) = find_request {
             self.find_request(ctx, request);
+        }
+        if comment {
+            self.toggle_comment(ctx);
         }
         if go_to_definition {
             self.definition_at_cursor();

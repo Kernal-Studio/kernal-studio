@@ -1,11 +1,12 @@
 //! Build toolchain: KernalKompiler, the built-in assembler ([`builtin`]), or KickAss (a Java
-//! JAR) run as a subprocess, and the tokenizer of the BASIC programs ([`basic`]). All give the
+//! JAR), 64tass ([`tass`]) or ACME ([`acme`]) run as a subprocess, and the tokenizer of the BASIC programs ([`basic`]). All give the
 //! same [`BuildOutput`].
 //!
 //! The errors of KickAss are read from the file written by the `-asminfo` option (a stable
 //! format, documented by KickAss), not from the console text.
 //! Reference version: KickAss 5.25.
 
+pub mod acme;
 mod asminfo;
 pub mod basic;
 pub mod builtin;
@@ -13,6 +14,7 @@ mod debuginfo;
 pub mod package;
 mod symbols;
 pub mod system;
+pub mod tass;
 
 use std::path::{Path, PathBuf};
 
@@ -82,6 +84,8 @@ pub enum Assembler {
     /// The built-in one ([`builtin`]), which needs nothing installed.
     KernalKompiler,
     KickAss(KickAss),
+    Tass(tass::Tass),
+    Acme(acme::Acme),
     /// For a BASIC program ([`basic`]).
     Basic,
     /// For a BASIC 7.0 program of the C128 (decision 0021).
@@ -109,6 +113,8 @@ impl Assembler {
         match self {
             Self::KernalKompiler => builtin::assemble_with(source, out_dir, defines),
             Self::KickAss(ka) => ka.assemble_with(source, out_dir, defines),
+            Self::Tass(tass) => tass.assemble_with(source, out_dir, defines),
+            Self::Acme(acme) => acme.assemble_with(source, out_dir, defines),
             Self::Basic => basic::build(source, out_dir),
             Self::Basic7 => basic::build_for(source, out_dir, basic::Dialect::V7),
             Self::Basic35 => basic::build_for(source, out_dir, basic::Dialect::V35),
@@ -135,10 +141,41 @@ fn prepare_output<'a>(
     let stem = source
         .file_stem()
         .ok_or_else(|| tr!("Invalid source name: {path}", path = source.display()))?;
-    for ext in ["prg", "sym", "asminfo.txt", "dbg"] {
+    for ext in [
+        "prg",
+        "sym",
+        "asminfo.txt",
+        "dbg",
+        "lst",
+        "labels.txt",
+        "symbols.txt",
+        "errors.txt",
+    ] {
         let _ = std::fs::remove_file(out_dir.join(stem).with_extension(ext));
     }
     Ok((out_dir, stem))
+}
+
+/// Error for an assembler that failed without a readable one: the end of its
+/// output.
+fn unexplained(name: &str, log: &str, status: std::process::ExitStatus) -> Diagnostic {
+    let tail: Vec<&str> = log
+        .lines()
+        .rev()
+        .filter(|l| !l.trim().is_empty())
+        .take(3)
+        .collect();
+    Diagnostic {
+        severity: Severity::Error,
+        file: None,
+        line: 0,
+        column: 0,
+        message: if tail.is_empty() {
+            tr!("{name} failed ({status})", name = name, status = status)
+        } else {
+            tail.into_iter().rev().collect::<Vec<_>>().join(" / ")
+        },
+    }
 }
 
 /// KickAss configuration: the JAR and the Java command.
@@ -251,25 +288,8 @@ impl KickAss {
             .unwrap_or_default();
         let success = output.status.success() && prg.is_file();
         if !success && !diagnostics.iter().any(|d| d.severity == Severity::Error) {
-            // Failure without a readable error (no Java, invalid JAR…):
-            // report the end of the output.
-            let tail: Vec<&str> = log
-                .lines()
-                .rev()
-                .filter(|l| !l.trim().is_empty())
-                .take(3)
-                .collect();
-            diagnostics.push(Diagnostic {
-                severity: Severity::Error,
-                file: None,
-                line: 0,
-                column: 0,
-                message: if tail.is_empty() {
-                    tr!("KickAss failed ({status})", status = output.status)
-                } else {
-                    tail.into_iter().rev().collect::<Vec<_>>().join(" / ")
-                },
-            });
+            // No Java, invalid JAR…
+            diagnostics.push(unexplained("KickAss", &log, output.status));
         }
         let symbols = std::fs::read_to_string(&sym)
             .map(|text| parse_symbols(&text))

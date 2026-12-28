@@ -155,6 +155,7 @@ Integration (other files):
 - **Save on every change**: widgets mutate the model, bump the editor's `version`, return
   `EditorAction::Save` at the end of a gesture (stroke released, button click, text field left,
   `editing` ended for music). `AssetEditor::ui` then calls `save()` = `X::save(path)` then, if
+  `assembler` (that of the project: `export` passes `to_asm` through `assets::source_for`, which rewrites it for 64tass or ACME; `to_asm` itself always writes the KickAss subset, decision 0056),
   `auto_export`, `export()` (`to_asm(name)` + `to_bin()`, `write_generated_asm`, `write_file` of `.bin`),
   returns the message "Exported ...". `dirty` is set from `version` changes inside `ui` and cleared by `save`;
   so the tab dot only appears during a stroke/typing or after a failed save. Closing a tab / guarded

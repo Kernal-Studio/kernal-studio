@@ -1,4 +1,4 @@
-//! Local configuration `c64.toml`: paths of the ROMs, KickAss and tests.
+//! Local configuration `c64.toml`: paths of the ROMs, KickAss, 64tass, ACME and tests.
 
 use c64_docs::model::Target;
 use std::path::{Path, PathBuf};
@@ -39,6 +39,18 @@ pub struct RomPaths {
 pub struct KickAssPaths {
     pub jar: Option<PathBuf>,
     pub java: Option<PathBuf>,
+}
+
+/// Section `[64tass]`: the program (`64tass` of the PATH by default).
+#[derive(Debug, Default, Clone, Deserialize)]
+pub struct TassPaths {
+    pub program: Option<PathBuf>,
+}
+
+/// Section `[acme]`: the program (`acme` of the PATH by default).
+#[derive(Debug, Default, Clone, Deserialize)]
+pub struct AcmePaths {
+    pub program: Option<PathBuf>,
 }
 
 /// Section `[ide]`: state of the IDE kept from one session to the next.
@@ -227,6 +239,10 @@ pub struct Config {
     pub roms: RomPaths,
     #[serde(default)]
     pub kickass: KickAssPaths,
+    #[serde(default, rename = "64tass")]
+    pub tass: TassPaths,
+    #[serde(default)]
+    pub acme: AcmePaths,
     #[serde(default)]
     pub ide: IdeState,
     #[serde(default)]
@@ -358,6 +374,32 @@ impl Config {
         })
     }
 
+    /// Is there a program to run for 64tass?
+    pub fn has_tass(&self) -> bool {
+        is_program(&self.tass().program)
+    }
+
+    /// Is there a program to run for ACME?
+    pub fn has_acme(&self) -> bool {
+        is_program(&self.acme().program)
+    }
+
+    /// 64tass as configured, or the one of the PATH.
+    pub fn tass(&self) -> c64_toolchain::tass::Tass {
+        c64_toolchain::tass::Tass::new(program_or(
+            self.tass.program.as_deref(),
+            c64_toolchain::tass::PROGRAM,
+        ))
+    }
+
+    /// ACME as configured, or the one of the PATH.
+    pub fn acme(&self) -> c64_toolchain::acme::Acme {
+        c64_toolchain::acme::Acme::new(program_or(
+            self.acme.program.as_deref(),
+            c64_toolchain::acme::PROGRAM,
+        ))
+    }
+
     /// Loads the configured ROMs. Errors (missing file, wrong size) are
     /// returned one by one; valid ROMs are kept.
     pub fn load_roms(&self) -> (c64_core::Roms, Vec<String>) {
@@ -461,6 +503,17 @@ impl Config {
     }
 }
 
+fn is_program(program: &Path) -> bool {
+    program.is_file() || find_program(&program.to_string_lossy()).is_some()
+}
+
+/// Program to run: the one set, or `name` in the PATH.
+fn program_or(set: Option<&Path>, name: &str) -> PathBuf {
+    set.map(Path::to_path_buf)
+        .or_else(|| find_program(name))
+        .unwrap_or_else(|| PathBuf::from(name))
+}
+
 /// Kind of a path setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PathKind {
@@ -535,6 +588,20 @@ pub const GROUPS: &[(&str, &[Field])] = &[
                 label: "Java",
                 help: tr_noop!("if empty: java command of the system"),
                 kind: PathKind::Program("java"),
+            },
+            Field {
+                section: "64tass",
+                key: "program",
+                label: "64tass",
+                help: tr_noop!("if empty: 64tass command of the system; recommended version: 1.60"),
+                kind: PathKind::Program(c64_toolchain::tass::PROGRAM),
+            },
+            Field {
+                section: "acme",
+                key: "program",
+                label: "ACME",
+                help: tr_noop!("if empty: acme command of the system; recommended version: 0.97"),
+                kind: PathKind::Program(c64_toolchain::acme::PROGRAM),
             },
         ],
     ),
@@ -825,14 +892,14 @@ fn check_rom(key: &str, path: &Path, size: usize) -> Check {
 /// thread). `values` in the order of [`fields`]; returns a message per
 /// tool.
 pub fn probe_tools(values: &[String]) -> Vec<(&'static str, Result<String, String>)> {
-    let get = |key: &str| {
+    let get = |section: &str, key: &str| {
         fields()
             .zip(values)
-            .find(|(f, _)| f.key == key)
+            .find(|(f, _)| f.section == section && f.key == key)
             .map(|(_, v)| v.trim().to_string())
             .unwrap_or_default()
     };
-    let java = match get("java") {
+    let java = match get("kickass", "java") {
         j if j.is_empty() => PathBuf::from("java"),
         j => PathBuf::from(j),
     };
@@ -850,7 +917,7 @@ pub fn probe_tools(values: &[String]) -> Vec<(&'static str, Result<String, Strin
             .ok_or_else(|| tr!("no answer").into())
     };
     let mut out = vec![("Java", first_line(&java, "-version"))];
-    let jar = get("jar");
+    let jar = get("kickass", "jar");
     out.push((
         "KickAss",
         if jar.is_empty() {
@@ -859,7 +926,19 @@ pub fn probe_tools(values: &[String]) -> Vec<(&'static str, Result<String, Strin
             c64_toolchain::KickAss::new(jar).with_java(&java).version()
         },
     ));
-    let vice = match get("vice") {
+    // Installed by those who use it: nothing to say about it otherwise.
+    let program = |section: &str, name: &str| {
+        let set = Some(get(section, "program")).filter(|p| !p.is_empty());
+        let known = set.is_some() || find_program(name).is_some();
+        known.then(|| program_or(set.as_deref().map(Path::new), name))
+    };
+    if let Some(tass) = program("64tass", c64_toolchain::tass::PROGRAM) {
+        out.push(("64tass", c64_toolchain::tass::Tass::new(tass).version()));
+    }
+    if let Some(acme) = program("acme", c64_toolchain::acme::PROGRAM) {
+        out.push(("ACME", c64_toolchain::acme::Acme::new(acme).version()));
+    }
+    let vice = match get("tests", "vice") {
         v if v.is_empty() => find_program("x64sc"),
         v => Some(PathBuf::from(v)),
     };
@@ -1242,7 +1321,12 @@ fn env_path(name: &str) -> Option<PathBuf> {
 ///   default);
 /// - Windows: `%APPDATA%\kernal-studio`;
 /// - macOS: `~/Library/Application Support/kernal-studio`.
+///
+/// None in the tests: they neither read nor write what belongs to the user.
 fn user_config_dir() -> Option<PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
     config_dir_from(System::CURRENT, env_path)
 }
 

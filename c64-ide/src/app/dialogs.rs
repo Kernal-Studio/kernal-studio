@@ -144,16 +144,23 @@ impl IdeApp {
                 close |= modal.should_close();
             }
             Dialog::ProjectSettings(settings) => match &mut self.project {
-                Some(project) => match settings.show(ctx, project) {
-                    Outcome::Open => {}
-                    Outcome::Cancel => close = true,
-                    Outcome::Saved => {
-                        close = true;
-                        self.status = Some((tr!("Project settings saved.").into(), false));
-                        self.apply_video();
-                        self.apply_sid_model();
+                Some(project) => {
+                    let before = project.build.assembler;
+                    match settings.show(ctx, project) {
+                        Outcome::Open => {}
+                        Outcome::Cancel => close = true,
+                        Outcome::Saved => {
+                            close = true;
+                            let after = project.build.assembler;
+                            self.status = Some((tr!("Project settings saved.").into(), false));
+                            self.apply_video();
+                            self.apply_sid_model();
+                            if !before.same_syntax(after) {
+                                self.convert_exports();
+                            }
+                        }
                     }
-                },
+                }
                 None => close = true,
             },
             Dialog::PickProgram(picker) => match picker.show(ctx, self.emu.has_drive()) {

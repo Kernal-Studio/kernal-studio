@@ -6,11 +6,11 @@ use super::*;
 pub(super) enum Jump {
     /// Characters of a file, selected.
     Select(PathBuf, std::ops::Range<usize>),
-    /// A whole file (`#import`).
+    /// A whole file (`#import`, `.include`).
     Open(PathBuf),
 }
 
-/// A KickAss file of the project, its text and where its names are defined.
+/// An assembly file of the project, its text and where its names are defined.
 pub(super) type DefinitionSource = (PathBuf, String, Vec<(String, std::ops::Range<usize>)>);
 
 impl IdeApp {
@@ -100,9 +100,9 @@ impl IdeApp {
         let resolve = |name: &str| {
             let others = self
                 .link_sources
-                .get_or_insert_with(|| other_sources(&self.docs, i, &self.tree));
-            let scope = source_symbols::scope_at(&tokens, &doc.text, byte);
-            let current = Source::new(&tokens, &doc.text);
+                .get_or_insert_with(|| other_sources(&self.docs, i, &self.tree, doc.language));
+            let scope = source_symbols::scope_at(doc.language, &tokens, &doc.text, byte);
+            let current = Source::new(doc.language, &tokens, &doc.text);
             source_symbols::resolve(name, &scope, &current, others, self.emu.symbols())
         };
         crate::address_link::address_at(doc.language, &tokens, &doc.text, byte, resolve)
@@ -130,21 +130,33 @@ impl IdeApp {
             Wanted::Import(file) => {
                 let near = doc.path.parent().map(|d| d.join(file));
                 let root = self.project.as_ref().map(|p| p.root.join(file));
-                near.into_iter()
+                let main = (doc.language == Language::Acme)
+                    .then(|| self.project.as_ref()?.main_path())
+                    .flatten()
+                    .and_then(|main| Some(main.parent()?.join(file)));
+                main.into_iter()
+                    .chain(near)
                     .chain(root)
                     .find(|p| p.is_file())
                     .map(Jump::Open)
             }
             Wanted::Name { name, scope } => {
                 let tokens = doc.tokens();
-                let current = source_symbols::places(&tokens, &doc.text);
+                let language = doc.language;
+                let current = source_symbols::places(language, &tokens, &doc.text);
                 let path = doc.path.clone();
-                let sources = self
-                    .definition_sources
-                    .get_or_insert_with(|| definition_sources(&self.docs, &path, &self.tree));
+                let sources = self.definition_sources.get_or_insert_with(|| {
+                    definition_sources(&self.docs, &path, &self.tree, language)
+                });
                 let others: Vec<&[(String, std::ops::Range<usize>)]> =
                     sources.iter().map(|(_, _, p)| p.as_slice()).collect();
-                let (file, range) = crate::definition::find(name, scope, &current, &others)?;
+                let (file, range) = crate::definition::find(
+                    name,
+                    scope,
+                    &current,
+                    &others,
+                    language == Language::Tass,
+                )?;
                 Some(match file {
                     None => Jump::Select(path, chars(&self.docs[i].text, range)),
                     Some(f) => {
@@ -214,68 +226,75 @@ impl IdeApp {
     }
 }
 
-/// Definitions of the KickAss sources other than the tab `current`: open
-/// tabs as they are shown, and files of the project.
-pub(super) fn other_sources(docs: &[Document], current: usize, tree: &[TreeNode]) -> Vec<Source> {
-    fn add_files(nodes: &[TreeNode], docs: &[Document], out: &mut Vec<Source>) {
+/// Definitions of the assembly sources other than the tab `current`: open
+/// tabs as they are shown, and files of the project, all in `language`.
+pub(super) fn other_sources(
+    docs: &[Document],
+    current: usize,
+    tree: &[TreeNode],
+    language: Language,
+) -> Vec<Source> {
+    fn add_files(nodes: &[TreeNode], docs: &[Document], language: Language, out: &mut Vec<Source>) {
         for node in nodes {
             if let Some(children) = &node.children {
-                add_files(children, docs, out);
-            } else if Language::from_path(&node.path) == Language::KickAss
+                add_files(children, docs, language, out);
+            } else if Language::from_path(&node.path).is_assembly()
                 && !docs.iter().any(|d| d.path == node.path)
                 && let Ok(bytes) = std::fs::read(&node.path)
             {
                 let text = String::from_utf8_lossy(&bytes);
-                out.push(Source::new(&Language::KickAss.tokenize(&text), &text));
+                out.push(Source::new(language, &language.tokenize(&text), &text));
             }
         }
     }
     let mut out: Vec<Source> = docs
         .iter()
         .enumerate()
-        .filter(|(i, d)| *i != current && d.language == Language::KickAss)
-        .map(|(_, d)| Source::new(&Language::KickAss.tokenize(&d.text), &d.text))
+        .filter(|(i, d)| *i != current && d.language.is_assembly())
+        .map(|(_, d)| Source::new(language, &language.tokenize(&d.text), &d.text))
         .collect();
-    add_files(tree, docs, &mut out);
+    add_files(tree, docs, language, &mut out);
     out
 }
 
-/// The KickAss files of the project other than `current`: open tabs as they
+/// The assembly files of the project other than `current`: open tabs as they
 /// are shown, then the files of the tree.
 pub(super) fn definition_sources(
     docs: &[Document],
     current: &Path,
     tree: &[TreeNode],
+    language: Language,
 ) -> Vec<DefinitionSource> {
-    fn source(path: &Path, text: String) -> DefinitionSource {
-        let places = source_symbols::places(&Language::KickAss.tokenize(&text), &text);
+    fn source(language: Language, path: &Path, text: String) -> DefinitionSource {
+        let places = source_symbols::places(language, &language.tokenize(&text), &text);
         (path.to_path_buf(), text, places)
     }
     fn add_files(
         nodes: &[TreeNode],
         docs: &[Document],
         current: &Path,
+        language: Language,
         out: &mut Vec<DefinitionSource>,
     ) {
         for node in nodes {
             if let Some(children) = &node.children {
-                add_files(children, docs, current, out);
-            } else if Language::from_path(&node.path) == Language::KickAss
+                add_files(children, docs, current, language, out);
+            } else if Language::from_path(&node.path).is_assembly()
                 && node.path != current
                 && !docs.iter().any(|d| d.path == node.path)
                 && let Ok(bytes) = std::fs::read(&node.path)
             {
                 // Same characters as once opened (CRLF read as LF).
                 let text = String::from_utf8_lossy(&bytes).replace("\r\n", "\n");
-                out.push(source(&node.path, text));
+                out.push(source(language, &node.path, text));
             }
         }
     }
     let mut out: Vec<DefinitionSource> = docs
         .iter()
-        .filter(|d| d.path != current && d.language == Language::KickAss)
-        .map(|d| source(&d.path, d.text.clone()))
+        .filter(|d| d.path != current && d.language.is_assembly())
+        .map(|d| source(language, &d.path, d.text.clone()))
         .collect();
-    add_files(tree, docs, current, &mut out);
+    add_files(tree, docs, current, language, &mut out);
     out
 }

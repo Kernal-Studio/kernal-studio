@@ -33,10 +33,19 @@ pub struct Section {
 /// Languages a block of code may be written in, as named after the fence
 /// of its Markdown source (` ```asm `): `asm` is KickAss/KernalKompiler
 /// assembly, `asm-classic` 6510 assembly in the classic syntax, where `;`
-/// starts a comment (KickAss reads it as a statement separator), `basic` is
+/// starts a comment (KickAss reads it as a statement separator), `64tass`
+/// assembly for 64tass, `acme` for ACME, `basic` is
 /// BASIC V2, `basic-7` BASIC 7.0 of the C128, `basic-3.5` BASIC 3.5 of the C16
 /// and Plus/4. Other code (program output, tables, plain text) has none.
-pub const CODE_LANGUAGES: [&str; 5] = ["asm", "asm-classic", "basic", "basic-7", "basic-3.5"];
+pub const CODE_LANGUAGES: [&str; 7] = [
+    "asm",
+    "asm-classic",
+    "64tass",
+    "acme",
+    "basic",
+    "basic-7",
+    "basic-3.5",
+];
 
 /// A block of code and the language it is written in, used to colour it.
 /// Without a language it is written as a bare string, as packs had it before

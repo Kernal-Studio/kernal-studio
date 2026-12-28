@@ -229,6 +229,11 @@ pub struct EmuView {
     recording: Option<(crate::video::Recording, bool)>,
 }
 
+/// No byte of a view has changed yet.
+fn never_changed() -> Vec<(u64, f64)> {
+    vec![(0, f64::NEG_INFINITY); 0x10000]
+}
+
 /// Loads `c64.toml` and its ROMs. Without a file, the machine starts without ROMs.
 fn load_roms(config_path: &std::path::Path) -> (c64_core::Roms, Vec<String>) {
     match Config::load(config_path) {
@@ -247,6 +252,26 @@ fn load_roms(config_path: &std::path::Path) -> (c64_core::Roms, Vec<String>) {
     }
 }
 
+/// A new machine, stopped, with the sound output and the settings of `c64.toml`.
+fn start_emulator(
+    ctx: &egui::Context,
+    config_path: &Path,
+    roms: c64_core::Roms,
+    audio: Option<&crate::audio::Audio>,
+    muted: bool,
+) -> Emulator {
+    let repaint_ctx = ctx.clone();
+    let emulator = Emulator::start(roms, move || repaint_ctx.request_repaint());
+    if let Some(a) = audio {
+        emulator.send(Command::Audio(Some(a.sink.clone())));
+    }
+    emulator.send(Command::Mute(muted));
+    emulator.send(Command::VicModel(crate::config::read_vic_model(
+        config_path,
+    )));
+    emulator
+}
+
 impl EmuView {
     pub fn new(ctx: &egui::Context, config_path: PathBuf) -> Self {
         let (roms, rom_errors) = load_roms(&config_path);
@@ -258,35 +283,32 @@ impl EmuView {
         let mut keys = crate::keymap::KeyCapture::default();
         keys.set_joystick_keys(joystick.active_keys());
         keys.set_layout(crate::config::read_keyboard(&config_path));
-        let repaint_ctx = ctx.clone();
-        // Like a real machine: with the KERNAL, it boots by itself.
-        let emulator = Emulator::start(roms, move || repaint_ctx.request_repaint());
-        let snap = emulator.snapshot();
-        let (audio, audio_error) = match crate::audio::Audio::open() {
-            Ok(a) => {
-                emulator.send(Command::Audio(Some(a.sink.clone())));
-                (Some(a), None)
-            }
+        // The tests make no sound.
+        let opened = if cfg!(test) {
+            Err(String::new())
+        } else {
+            crate::audio::Audio::open()
+        };
+        let (audio, audio_error) = match opened {
+            Ok(a) => (Some(a), None),
             Err(e) => (None, Some(e)),
         };
         // Sound settings kept in c64.toml (decision 0010).
         let muted = crate::config::read_muted(&config_path);
         let volume = crate::config::read_volume(&config_path);
-        emulator.send(Command::Mute(muted));
-        emulator.send(Command::VicModel(crate::config::read_vic_model(
-            &config_path,
-        )));
         if let Some(a) = &audio {
             a.set_volume(f32::from(volume) / 100.0);
         }
+        let emulator = start_emulator(ctx, &config_path, roms, audio.as_ref(), muted);
+        let snap = emulator.snapshot();
         Self {
             emulator,
             snap,
             config_path,
             rom_errors,
-            changed_cpu: vec![(0, f64::NEG_INFINITY); 0x10000],
-            changed_ram: vec![(0, f64::NEG_INFINITY); 0x10000],
-            changed_ram1: vec![(0, f64::NEG_INFINITY); 0x10000],
+            changed_cpu: never_changed(),
+            changed_ram: never_changed(),
+            changed_ram1: never_changed(),
             mem_view: MemView::Cpu,
             show_zones,
             reg_edit: None,
@@ -1266,6 +1288,63 @@ impl EmuView {
     /// Fetches the last snapshot and notes the changed bytes. Returns the
     /// emulator thread's message, if any.
     pub fn update(&mut self, now: f64) -> Option<(String, bool)> {
+        let message = self.fetch(now);
+        if self.has_crashed() {
+            // The last state stays on screen, but nothing runs any more.
+            self.snap.running = false;
+            self.snap.rewinding = false;
+        }
+        message
+    }
+
+    /// The emulator thread crashed: commands are lost until
+    /// [`Self::start_again`].
+    pub fn has_crashed(&self) -> bool {
+        self.emulator.has_crashed()
+    }
+
+    /// Replaces the machine of a crashed thread with a new one, stopped, and
+    /// gives it what this view had sent to the other. The project's settings
+    /// and the breakpoints are sent by the application.
+    pub fn start_again(&mut self, ctx: &egui::Context) {
+        let (roms, rom_errors) = load_roms(&self.config_path);
+        self.rom_errors = rom_errors;
+        if let Some(a) = &self.audio {
+            a.sink.clear();
+        }
+        self.emulator = start_emulator(
+            ctx,
+            &self.config_path,
+            roms,
+            self.audio.as_ref(),
+            self.muted,
+        );
+        self.snap = self.emulator.snapshot();
+        self.send(Command::SidModel(self.sid_model));
+        // The pictures and the marks of the changed bytes go by the numbers
+        // of the publications, which start again.
+        self.changed_cpu = never_changed();
+        self.changed_ram = never_changed();
+        self.changed_ram1 = never_changed();
+        self.screen_key = None;
+        self.vdc_version = 0;
+        // What was being typed was for the other machine.
+        self.reg_edit = None;
+        self.mem_edit = Default::default();
+        // Sent again by the next frame, as it is only sent when it changes.
+        self.sid_scope_on = false;
+        self.vdc_screen_on = false;
+        self.drive_debug_on = false;
+        self.history_on = false;
+        self.snapshot_dir = None;
+        self.light_pen = None;
+        self.joy_mixer = Default::default();
+        self.pointer_devices.forget_sent();
+        self.send_held_keys(None);
+    }
+
+    /// Fetches the last snapshot, see [`Self::update`].
+    fn fetch(&mut self, now: f64) -> Option<(String, bool)> {
         if self.emulator.version() == self.snap.version {
             return None;
         }

@@ -93,7 +93,7 @@ impl FileKind {
         let path = Path::new(name);
         let suits = match self {
             FileKind::Basic => Language::from_path(path) == Language::Basic,
-            FileKind::Assembly => Language::from_path(path) == Language::KickAss,
+            FileKind::Assembly => Language::from_path(path).is_assembly(),
             _ => path.extension().is_some_and(|e| e == self.extension()),
         };
         if suits {

@@ -18,6 +18,7 @@ use crate::diff::Hunk;
 use crate::folding::{Fold, Folding};
 use crate::help_ui::HelpTab;
 use crate::highlight::{Language, Token};
+use crate::project::AssemblerKind;
 
 /// What each area keeps of a document (decision 0040): the text is shared,
 /// not the folded blocks, the scroll position nor the asset editor.
@@ -322,15 +323,36 @@ impl Document {
     pub fn set_language(&mut self, language: Language) {
         if language != self.language {
             self.language = language;
+            self.folding.set_language(language);
+            for view in self.others.values_mut() {
+                view.folding.set_language(language);
+            }
             self.highlight_cache = None;
             self.tokens_cache = None;
         }
     }
 
+    /// Follows the machine and the assembler of the project: the language of a
+    /// text, the syntax of the exports of an asset. `main_folder`: that of the
+    /// main file.
+    pub fn follow_project(
+        &mut self,
+        machine: c64_core::Machine,
+        assembler: AssemblerKind,
+        main_folder: Option<&Path>,
+    ) {
+        self.set_language(self.language.for_project(machine, assembler));
+        for asset in self.assets_mut() {
+            asset.assembler = assembler;
+            if asset.main_folder.as_deref() != main_folder {
+                asset.main_folder = main_folder.map(Path::to_path_buf);
+            }
+        }
+    }
+
     /// Follows a renamed file.
     pub fn set_path(&mut self, path: PathBuf) {
-        self.language = Language::from_path(&path);
-        self.highlight_cache = None;
+        self.set_language(Language::from_path(&path));
         for asset in self.assets_mut() {
             asset.path = path.clone();
         }

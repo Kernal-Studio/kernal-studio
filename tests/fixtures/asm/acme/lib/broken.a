@@ -1,0 +1,3 @@
+!macro far {
+	foo $1234
+}

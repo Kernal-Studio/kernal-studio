@@ -13,6 +13,16 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 #[derive(Debug, Default, Deserialize)]
+pub struct AcmeConfig {
+    pub program: Option<PathBuf>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct TassConfig {
+    pub program: Option<PathBuf>,
+}
+
+#[derive(Debug, Default, Deserialize)]
 pub struct KickAssConfig {
     pub jar: Option<PathBuf>,
     pub java: Option<PathBuf>,
@@ -65,6 +75,10 @@ pub struct Config {
     pub tests: TestsConfig,
     #[serde(default)]
     pub kickass: KickAssConfig,
+    #[serde(default, rename = "64tass")]
+    pub tass: TassConfig,
+    #[serde(default)]
+    pub acme: AcmeConfig,
 }
 
 pub fn workspace_root() -> PathBuf {
@@ -279,6 +293,32 @@ pub fn kickass() -> Option<c64_toolchain::KickAss> {
         Some(java) => ka.with_java(java),
         None => ka,
     })
+}
+
+/// ACME as configured in `c64.toml`, or that of the PATH, or `None` (test
+/// skipped).
+pub fn acme() -> Option<c64_toolchain::acme::Acme> {
+    let set = load_config().acme.program;
+    let program = set.unwrap_or_else(|| c64_toolchain::acme::PROGRAM.into());
+    let acme = c64_toolchain::acme::Acme::new(program);
+    if let Err(e) = acme.version() {
+        eprintln!("SKIPPED: no ACME: {e}");
+        return None;
+    }
+    Some(acme)
+}
+
+/// 64tass as configured in `c64.toml`, or that of the PATH, or `None` (test
+/// skipped).
+pub fn tass() -> Option<c64_toolchain::tass::Tass> {
+    let set = load_config().tass.program;
+    let program = set.unwrap_or_else(|| c64_toolchain::tass::PROGRAM.into());
+    let tass = c64_toolchain::tass::Tass::new(program);
+    if let Err(e) = tass.version() {
+        eprintln!("SKIPPED: no 64tass: {e}");
+        return None;
+    }
+    Some(tass)
 }
 
 /// VIC-II test programs (`tests/fixtures/asm/vic/<name>.asm`).
@@ -654,4 +694,22 @@ pub fn error_disk() -> Vec<u8> {
     }
     d64.extend(errors);
     d64
+}
+
+/// Runs `check` on every item, four at a time: enough to shorten a list of
+/// programs without starting as many VICE as there are programs. A failure
+/// fails the test once the other items are done.
+pub fn four_at_a_time<T: Sync>(items: &[T], check: impl Fn(&T) + Sync) {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while let Some(item) =
+                    items.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                {
+                    check(item);
+                }
+            });
+        }
+    });
 }

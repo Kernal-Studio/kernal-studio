@@ -5,7 +5,8 @@
 
 use c64_core::VideoStandard;
 use c64_tests::trace::Session;
-use c64_tests::{kickass, load_config, vic_program};
+use c64_tests::vice_monitor::{MAX_STEPS, Regs};
+use c64_tests::{four_at_a_time, kickass, load_config, vic_program};
 
 fn session() -> Option<Session> {
     session_with(VideoStandard::Pal)
@@ -42,27 +43,59 @@ fn boot_matches_vice_until_ready() {
     );
 }
 
+const PROGRAMS: [&str; 10] = [
+    "raster",
+    "sprites",
+    "cia_irq",
+    "cia_nmi_branch",
+    "vic_bus",
+    "sid_osc",
+    "sid_env_write",
+    "badline_fuzz",
+    "fli",
+    "sprite_fuzz",
+];
+
 #[test]
 fn test_programs_match_vice() {
     let Some(ka) = kickass() else { return };
-    for name in [
-        "raster",
-        "sprites",
-        "cia_irq",
-        "cia_nmi_branch",
-        "vic_bus",
-        "sid_osc",
-        "sid_env_write",
-        "badline_fuzz",
-        "fli",
-        "sprite_fuzz",
-    ] {
+    four_at_a_time(&PROGRAMS, |name| {
         let Some(mut s) = session() else { return };
         let prg = vic_program(&ka, name);
         let (tv, to, _, _) = s.load_program(&prg).unwrap();
         assert_eq!(tv, to, "{name}: boot");
         assert_same(s.compare(instructions(name), 8, false).unwrap());
-    }
+    });
+}
+
+/// The registers VICE prints while it runs are those it gives when it stops
+/// after each instruction: interrupts, NMI on a branch, badlines, sprites.
+#[test]
+fn printed_steps_are_the_steps_of_vice() {
+    let Some(ka) = kickass() else { return };
+    four_at_a_time(
+        &["raster", "cia_irq", "cia_nmi_branch", "sprite_fuzz"],
+        |name| {
+            let (Some(mut stopped), Some(mut printed)) = (session(), session()) else {
+                return;
+            };
+            let prg = vic_program(&ka, name);
+            stopped.load_program(&prg).unwrap();
+            printed.load_program(&prg).unwrap();
+            let steps = printed.vice.run_steps(MAX_STEPS).unwrap();
+            assert_eq!(steps.len() as u64, MAX_STEPS);
+            for (n, step) in steps.into_iter().enumerate() {
+                let mut expected = stopped.vice.step().unwrap();
+                // B and the unused bit do not exist in the register.
+                expected.p |= 0x30;
+                let step = Regs {
+                    p: step.p | 0x30,
+                    ..step
+                };
+                assert_eq!(step, expected, "{name}, instruction {n}");
+            }
+        },
+    );
 }
 
 /// NTSC boot (VICE `-model ntsc`, a 6567R8): the KERNAL finds 263 lines,
@@ -92,18 +125,7 @@ fn instructions(name: &str) -> u64 {
 #[test]
 fn test_programs_match_vice_on_ntsc() {
     let Some(ka) = kickass() else { return };
-    for name in [
-        "raster",
-        "sprites",
-        "cia_irq",
-        "cia_nmi_branch",
-        "vic_bus",
-        "sid_osc",
-        "sid_env_write",
-        "badline_fuzz",
-        "fli",
-        "sprite_fuzz",
-    ] {
+    four_at_a_time(&PROGRAMS, |name| {
         let Some(mut s) = session_with(VideoStandard::Ntsc) else {
             return;
         };
@@ -111,7 +133,7 @@ fn test_programs_match_vice_on_ntsc() {
         let (tv, to, _, _) = s.load_program(&prg).unwrap();
         assert_eq!(tv, to, "{name}: boot");
         assert_same(s.compare(instructions(name), 8, false).unwrap());
-    }
+    });
 }
 
 /// The SID test programs on both chips (VICE `-sidmodel`): combined
@@ -125,16 +147,16 @@ fn sid_programs_match_vice_on_both_models() {
         eprintln!("SKIPPED: no VICE ([tests] vice in c64.toml).");
         return;
     };
-    for model in [SidModel::Mos6581, SidModel::Mos8580] {
-        for name in ["sid_osc", "sid_env_write", "sid_combined"] {
-            let mut s = Session::start_machine(&vice, VideoStandard::Pal, false, model)
-                .unwrap_or_else(|e| panic!("{e}"));
-            let prg = vic_program(&ka, name);
-            let (tv, to, _, _) = s.load_program(&prg).unwrap();
-            assert_eq!(tv, to, "{name} on {model:?}: boot");
-            assert_same(s.compare(instructions(name), 8, false).unwrap());
-        }
-    }
+    let cases = [SidModel::Mos6581, SidModel::Mos8580]
+        .map(|model| ["sid_osc", "sid_env_write", "sid_combined"].map(|name| (model, name)));
+    four_at_a_time(cases.as_flattened(), |&(model, name)| {
+        let mut s = Session::start_machine(&vice, VideoStandard::Pal, false, model)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let prg = vic_program(&ka, name);
+        let (tv, to, _, _) = s.load_program(&prg).unwrap();
+        assert_eq!(tv, to, "{name} on {model:?}: boot");
+        assert_same(s.compare(instructions(name), 8, false).unwrap());
+    });
 }
 
 /// The light pen latch triggered by CIA 1 (PB4 driven low on every cycle of
@@ -150,7 +172,7 @@ fn light_pen_matches_vice_on_both_generations() {
         return;
     };
     let prg = vic_program(&ka, "lightpen");
-    for new_vic in [false, true] {
+    four_at_a_time(&[false, true], |&new_vic| {
         let mut s = Session::start_model(&vice, VideoStandard::Pal, new_vic)
             .unwrap_or_else(|e| panic!("{e}"));
         if new_vic {
@@ -161,5 +183,5 @@ fn light_pen_matches_vice_on_both_generations() {
         // About 80 frames of `nop`s: up to the end of the program.
         assert_same(s.compare(900_000, 8, false).unwrap());
         assert_eq!(s.c64.mem.ram[0xc1ff], 1, "the program reached its end");
-    }
+    });
 }
