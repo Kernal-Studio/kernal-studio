@@ -100,6 +100,13 @@ pub struct Monitor {
 /// monitor on a free port, and connects to it. The process is killed if
 /// that fails.
 pub fn launch(command: &Command) -> Result<(Child, Monitor), String> {
+    launch_with(command, TRACE_COMMANDS)
+}
+
+/// [`launch`], with other commands for the text monitor when VICE starts:
+/// [`Monitor::run_steps`] cannot be used then. A single checkpoint: with two
+/// of them, VICE misses the breakpoint set for a reset.
+pub fn launch_with(command: &Command, monitor_commands: &str) -> Result<(Child, Monitor), String> {
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .and_then(|l| l.local_addr())
         .map(|a| a.port())
@@ -108,7 +115,7 @@ pub fn launch(command: &Command) -> Result<(Child, Monitor), String> {
     let dir = crate::workspace_root().join("target").join("traces");
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let commands = dir.join(format!("vice-commands-{port}.txt"));
-    std::fs::write(&commands, TRACE_COMMANDS)
+    std::fs::write(&commands, monitor_commands)
         .map_err(|e| format!("{}: {e}", commands.display()))?;
     // `stdbuf` (then replaced by VICE): each line comes out at once, else the
     // last ones would stay in VICE at a stop.
@@ -451,7 +458,7 @@ impl Monitor {
         Ok(steps)
     }
 
-    fn toggle_checkpoint(&mut self, id: u32, enabled: bool) -> Result<(), String> {
+    pub fn toggle_checkpoint(&mut self, id: u32, enabled: bool) -> Result<(), String> {
         let mut body = id.to_le_bytes().to_vec();
         body.push(enabled as u8);
         self.request(CMD_CHECKPOINT_TOGGLE, &body).map(|_| ())
@@ -464,6 +471,22 @@ impl Monitor {
         body.extend(addr.to_le_bytes());
         body.extend([1, 1, 4, temporary as u8, 0]);
         self.request(CMD_CHECKPOINT_SET, &body).map(|_| ())
+    }
+
+    /// Runs until `addr`, where the program loops for ever. VICE may already
+    /// go on when it receives a breakpoint: one that lasts stops it again.
+    pub fn run_to_loop(&mut self, addr: u16) -> Result<(), String> {
+        let mut body = Vec::new();
+        body.extend(addr.to_le_bytes());
+        body.extend(addr.to_le_bytes());
+        body.extend([1, 1, 4, 0, 0]);
+        let reply = self.request(CMD_CHECKPOINT_SET, &body)?;
+        let pc = self.run_until_stop()?;
+        self.request(CMD_CHECKPOINT_DELETE, &reply[..4])?;
+        if pc != addr {
+            return Err(format!("VICE stopped at ${pc:04X} instead of ${addr:04X}"));
+        }
+        Ok(())
     }
 
     /// Runs at full speed until the first instruction that starts on raster

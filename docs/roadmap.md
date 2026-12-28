@@ -14,10 +14,10 @@ What Kernal Studio does not do yet. Nothing here is promised or dated. What it d
 
 ## Emulation
 
-- Cartridges: Retro Replay, Final Cartridge, Nordic Power, Atomic Power and the other freezers; a
-  cartridge reset button; the EAPI driver of EasyFlash images.
+- Cartridges: the freezers left out (Super Snapshot V4, Final Cartridge Plus, Expert, Magic Formel:
+  decision 0020); the flash of the Retro Replay; the EAPI driver of EasyFlash images.
 - Drive: NIB and P64 images, a second drive, commercial protected disks to try.
-- Try real images of Action Replay, Epyx FastLoad and Simons' BASIC.
+- Try real images of the freezers, Epyx FastLoad and Simons' BASIC.
 - C16 and Plus/4: registers written in the middle of a line, NTSC and C16 compared with VICE.
 - The items marked ✘ in the fidelity pages.
 

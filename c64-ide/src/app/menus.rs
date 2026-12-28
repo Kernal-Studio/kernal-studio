@@ -660,11 +660,20 @@ impl IdeApp {
                 let item = Item::new(tr!("Freeze"))
                     .enabled(self.emu.can_freeze_cartridge())
                     .hover(tr!(
-                        "Interrupts the program and opens the menu of the cartridge (Action \
-                         Replay)"
+                        "Interrupts the program and opens the menu of the cartridge (freezers: \
+                         Action Replay, Final Cartridge…)"
                     ));
                 if m.item(item) {
                     self.emu.send(Command::FreezeCartridge);
+                }
+                let item = Item::new(tr!("Reset"))
+                    .enabled(self.emu.can_freeze_cartridge())
+                    .hover(tr!(
+                        "Reset button of the cartridge: restarts the C64 without clearing its \
+                         RAM nor the one of the cartridge"
+                    ));
+                if m.item(item) {
+                    self.emu.send(Command::ResetCartridge);
                 }
                 let item = Item::new(tr!("Save the cartridge as…"))
                     .enabled(self.emu.cartridge_flash().is_some())

@@ -51,7 +51,7 @@
 "CHIP packet expected at offset {offset}" = "paquet CHIP attendu à la position {offset}"
 "truncated CRT file" = "fichier CRT tronqué"
 "cartridge bank {bank} out of range" = "banque de cartouche {bank} hors limites"
-"cartridge type {id} is not supported (supported types: generic, Action Replay, Simons' BASIC, Ocean, Epyx FastLoad, Magic Desk, EasyFlash, Magic Desk 16K)" = "le type de cartouche {id} n'est pas pris en charge (types pris en charge : générique, Action Replay, Simons' BASIC, Ocean, Epyx FastLoad, Magic Desk, EasyFlash, Magic Desk 16K)"
+"cartridge type {id} is not supported (supported types: generic, Ocean, Magic Desk, EasyFlash, Simons' BASIC, Epyx FastLoad and the freezers Action Replay, Retro Replay, Nordic and Atomic Power, Final Cartridge I and III, KCS Power, Super Snapshot V5, Freeze Frame)" = "le type de cartouche {id} n'est pas pris en charge (types pris en charge : générique, Ocean, Magic Desk, EasyFlash, Simons' BASIC, Epyx FastLoad et les freezers Action Replay, Retro Replay, Nordic et Atomic Power, Final Cartridge I et III, KCS Power, Super Snapshot V5, Freeze Frame)"
 "the cartridge holds no ROM" = "la cartouche ne contient aucune ROM"
 "unexpected chip: {size} bytes at {addr}" = "puce inattendue : {size} octets en {addr}"
 

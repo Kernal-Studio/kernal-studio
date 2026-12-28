@@ -28,7 +28,7 @@ pub mod vsf;
 
 pub use bus::{Bus, FlatRam};
 pub use c64::{BASIC_START, C64, Launch};
-pub use cartridge::{CartLines, Cartridge};
+pub use cartridge::{CartLines, CartType, Cartridge};
 pub use cpu::{Access, AccessLog, Cpu, CpuState};
 pub use machine::Machine;
 pub use memory::{Memory, Region, RomPresence, Roms};

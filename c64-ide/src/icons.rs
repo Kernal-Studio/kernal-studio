@@ -155,6 +155,10 @@ static SVG_FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/icons/cartridge-freeze-accent.svg"),
     ),
     (
+        "cartridge-reset-accent",
+        include_bytes!("../../assets/icons/cartridge-reset-accent.svg"),
+    ),
+    (
         "cartridge-save-accent",
         include_bytes!("../../assets/icons/cartridge-save-accent.svg"),
     ),
@@ -555,6 +559,7 @@ pub enum Icon {
     CartridgeInsert,
     CartridgeRemove,
     CartridgeFreeze,
+    CartridgeReset,
     CartridgeSave,
 }
 
@@ -620,6 +625,7 @@ fn toolbar_icon(icon: Icon) -> (&'static str, Kind) {
         Icon::CartridgeInsert => ("cartridge", Kind::Split("cartridge-insert-accent")),
         Icon::CartridgeRemove => ("cartridge", Kind::Split("cartridge-remove-accent")),
         Icon::CartridgeFreeze => ("cartridge", Kind::Split("cartridge-freeze-accent")),
+        Icon::CartridgeReset => ("cartridge", Kind::Split("cartridge-reset-accent")),
         Icon::CartridgeSave => ("cartridge", Kind::Split("cartridge-save-accent")),
     }
 }
