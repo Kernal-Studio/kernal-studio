@@ -4,7 +4,7 @@ members = ["c64-core", "c64-debug", "c64-docs", "c64-i18n", "c64-toolchain", "c6
 
 [workspace.package]
 edition = "2024"
-version = "0.3.1"
+version = "0.4.0"
 license = "MIT"
 
 [workspace.dependencies]
