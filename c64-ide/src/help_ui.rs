@@ -348,6 +348,9 @@ pub struct HelpTab {
     searched: (String, usize),
     /// Page already noted among the pages seen last.
     visited: Option<Target>,
+    /// Page whose entry was already brought into view in the contents: done
+    /// once, then the reader scrolls and closes chapters freely.
+    revealed: Option<Target>,
     /// Just shown: the search field takes the keyboard.
     focus: bool,
     /// Scroll position of the page.
@@ -376,6 +379,7 @@ impl HelpTab {
             hits: Vec::new(),
             searched: (String::new(), 0),
             visited: None,
+            revealed: None,
             focus: false,
             scroll: 0.0,
             restore_scroll: None,
@@ -563,6 +567,9 @@ impl HelpTab {
                     }
                 });
         }
+        if !self.nav_shown || self.nav != NavTab::Contents {
+            self.revealed = None;
+        }
         // Links of the page, apart: they hide the contents.
         let mut link: Option<Follow> = None;
         CentralPanel::default().show(ui, |ui| {
@@ -585,13 +592,16 @@ impl HelpTab {
         event
     }
 
-    fn contents_tree(&self, ui: &mut Ui, docs: &Docs, clicked: &mut Option<Follow>) {
+    fn contents_tree(&mut self, ui: &mut Ui, docs: &Docs, clicked: &mut Option<Follow>) {
         let Some(manual) = docs.manual(&self.location.manual) else {
             ui.weak(tr!("Manual not available."));
             return;
         };
         let current = self.location.anchor.clone();
         let id = manual.id.clone();
+        let reveal = self.revealed.as_ref() != Some(&self.location);
+        // The chapter is still opening: its entries are not in place yet.
+        let mut opening = false;
         egui::ScrollArea::vertical()
             .id_salt(("help-tree", self.id, &id))
             .auto_shrink(false)
@@ -616,8 +626,9 @@ impl HelpTab {
                                 state_id,
                                 false,
                             );
-                        if inside {
+                        if inside && reveal {
                             state.set_open(true);
+                            opening = state.openness(ui.ctx()) < 1.0;
                         }
                         state
                             .show_header(ui, |ui| {
@@ -631,7 +642,7 @@ impl HelpTab {
                                             f32::from(c.level.saturating_sub(top.level + 1)) * 12.0,
                                         );
                                         let r = ui.selectable_label(c.anchor == current, &c.title);
-                                        if c.anchor == current && inside {
+                                        if c.anchor == current && reveal {
                                             r.scroll_to_me(None);
                                         }
                                         follow(&r, clicked, || Target::new(&id, &c.anchor));
@@ -641,6 +652,9 @@ impl HelpTab {
                     }
                 }
             });
+        if reveal && !opening {
+            self.revealed = Some(self.location.clone());
+        }
     }
 
     fn search_panel(&mut self, ui: &mut Ui, docs: &Docs, clicked: &mut Option<Follow>) {
@@ -1317,6 +1331,93 @@ mod tests {
         h.show_home();
         assert!(h.nav_shown);
         assert_eq!(h.location, Target::new(HOME, ""));
+    }
+
+    /// Titles drawn in the contents, after some frames; the wheel turns by
+    /// `wheel` points during one of them.
+    fn drawn(
+        tab: &mut HelpTab,
+        docs: &Docs,
+        ctx: &egui::Context,
+        time: &mut f64,
+        wheel: f32,
+    ) -> Vec<String> {
+        let mut titles = Vec::new();
+        for frame in 0..60 {
+            *time += 0.02;
+            let mut events = vec![egui::Event::PointerMoved(egui::pos2(100.0, 100.0))];
+            if frame == 1 && wheel != 0.0 {
+                events.push(egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0.0, wheel),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Wheel,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(300.0, 300.0),
+                )),
+                time: Some(*time),
+                events,
+                focused: true,
+                ..Default::default()
+            };
+            let mut output = ctx.clone().run_ui(input, |ui| {
+                tab.contents_tree(ui, docs, &mut None);
+            });
+            output.textures_delta.clear();
+            titles = output
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if s.clip_rect.intersects(t.visual_bounding_rect()) => {
+                        Some(t.galley.text().to_owned())
+                    }
+                    _ => None,
+                })
+                .collect();
+        }
+        titles
+    }
+
+    #[test]
+    fn the_contents_scroll_away_from_the_page_shown() {
+        let section = |title: String, level| Section {
+            anchor: title.clone(),
+            title,
+            level,
+            blocks: Vec::new(),
+        };
+        let mut sections = vec![section("top".into(), 1)];
+        sections.extend((0..100).map(|i| section(format!("s{i}"), 2)));
+        let docs = Docs {
+            home: Some(Manual {
+                id: HOME.into(),
+                title: "Home".into(),
+                sections,
+            }),
+            ..Docs::default()
+        };
+        let ctx = egui::Context::default();
+        let time = &mut 0.0;
+        let has = |titles: &[String], title: &str| titles.iter().any(|t| t == title);
+
+        // The entry of the page is brought into view, its chapter opened.
+        let mut tab = HelpTab::new(Some(Target::new(HOME, "s50")));
+        assert!(has(&drawn(&mut tab, &docs, &ctx, time, 0.0), "s50"));
+        // Then the contents stay where the reader scrolls them.
+        for wheel in [5000.0, -10000.0] {
+            let titles = drawn(&mut tab, &docs, &ctx, time, wheel);
+            assert!(!has(&titles, "s50"), "{titles:?}");
+            let end = if wheel > 0.0 { "top" } else { "s99" };
+            assert!(has(&titles, end), "{titles:?}");
+        }
+        // Another page: its entry is brought into view.
+        tab.go(Target::new(HOME, "s20"));
+        assert!(has(&drawn(&mut tab, &docs, &ctx, time, 0.0), "s20"));
     }
 
     #[test]
