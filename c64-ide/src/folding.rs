@@ -3,7 +3,9 @@
 //! A line followed by more indented lines is the header of a block: a label,
 //! a directive, or a comment at column 0 above indented code. The lines from
 //! `//region Description` to `//endregion` are a block too, whatever their
-//! indentation; regions can be nested. The text itself is never changed: folded lines stay in the galley of the `TextEdit`, with
+//! indentation; regions can be nested. In a 64tass source, the markers are
+//! `;region` and `;endregion`, and the directives that go in pairs
+//! (`.proc`, `.pend`) delimit blocks too (decision 0056). The text itself is never changed: folded lines stay in the galley of the `TextEdit`, with
 //! a zero height (see [`collapse`]), so that undo, copy, line numbers and
 //! breakpoints keep working on the whole file.
 //!
@@ -16,6 +18,9 @@ use std::sync::Arc;
 use egui::text::{CCursor, CCursorRange};
 use egui::{Galley, Pos2, Vec2};
 use serde::{Deserialize, Serialize};
+
+use crate::highlight::tass::{self, Delimiter};
+use crate::highlight::{Language, TokenKind};
 
 /// Foldable block: the header stays visible, the lines up to `last`
 /// (included) are hidden when it is folded.
@@ -52,10 +57,14 @@ pub struct Label {
 }
 
 impl Label {
-    fn new(line: &str) -> Self {
+    fn new(line: &str, comment: &str) -> Self {
         let marker = line.trim();
         let start = line.chars().take_while(|c| c.is_whitespace()).count();
-        let text = marker.strip_prefix("//region").unwrap_or("").trim_start();
+        let text = marker
+            .strip_prefix(comment)
+            .and_then(|m| m.strip_prefix("region"))
+            .unwrap_or("")
+            .trim_start();
         if text.is_empty() {
             return Self {
                 text: marker.to_owned(),
@@ -87,23 +96,28 @@ fn indentation(line: &str, tab_width: usize) -> Option<usize> {
     None
 }
 
+/// What starts a marker: a comment of the language, `//` where there is none.
+fn marker_comment(language: Language) -> &'static str {
+    language.line_comment().unwrap_or("//")
+}
+
 /// Is `line` the comment `//<word>`, alone or followed by a description?
-fn is_marker(line: &str, word: &str) -> bool {
+fn is_marker(line: &str, comment: &str, word: &str) -> bool {
     line.trim_start()
-        .strip_prefix("//")
+        .strip_prefix(comment)
         .and_then(|l| l.strip_prefix(word))
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
 }
 
 /// Pairs of `//region` and `//endregion` lines, sorted by end. A marker
 /// without its counterpart is an ordinary comment.
-fn marked_regions(text: &str) -> Vec<Region> {
+fn marked_regions(text: &str, comment: &str) -> Vec<Region> {
     let mut found = Vec::new();
     let mut open = Vec::new();
     for (n, line) in text.split('\n').enumerate() {
-        if is_marker(line, "region") {
+        if is_marker(line, comment, "region") {
             open.push(n);
-        } else if is_marker(line, "endregion")
+        } else if is_marker(line, comment, "endregion")
             && let Some(header) = open.pop()
         {
             found.push(Region { header, last: n });
@@ -112,12 +126,66 @@ fn marked_regions(text: &str) -> Vec<Region> {
     found
 }
 
+/// Blocks of a 64tass source that a pair of lines delimits, markers or
+/// directives, sorted by end. They are nested: one that ends after the block
+/// around it is dropped, and a line starts and ends one block at most.
+fn tass_blocks(text: &str) -> Vec<Region> {
+    enum Open {
+        Marker,
+        Directive(tass::BlockId),
+    }
+    let mut found: Vec<Region> = Vec::new();
+    let mut open: Vec<(usize, Open)> = Vec::new();
+    let (mut line, mut at) = (0, 0);
+    for t in Language::Tass.tokenize(text) {
+        line += text[at..t.range.start].matches('\n').count();
+        at = t.range.start;
+        let word = &text[t.range.clone()];
+        let closed = match t.kind {
+            TokenKind::Comment if is_marker(word, ";", "region") => {
+                open.push((line, Open::Marker));
+                continue;
+            }
+            TokenKind::Comment if is_marker(word, ";", "endregion") => {
+                open.iter().rposition(|(_, o)| matches!(o, Open::Marker))
+            }
+            TokenKind::Directive => match tass::delimiter(word) {
+                Some(Delimiter::Open(id, _)) => {
+                    open.push((line, Open::Directive(id)));
+                    continue;
+                }
+                Some(Delimiter::Close) => open
+                    .iter()
+                    .rposition(|(_, o)| matches!(o, Open::Directive(id) if id.is_closed_by(word))),
+                None => continue,
+            },
+            _ => continue,
+        };
+        let Some(n) = closed else { continue };
+        let header = open[n].0;
+        open.truncate(n);
+        let taken = |r: &Region| r.header == header || r.last == line;
+        if line > header && !found.iter().any(taken) {
+            found.push(Region { header, last: line });
+        }
+    }
+    found
+}
+
+/// Pairs of lines that delimit a block in `language`, sorted by end.
+fn delimited(text: &str, language: Language) -> Vec<Region> {
+    match language {
+        Language::Tass => tass_blocks(text),
+        _ => marked_regions(text, marker_comment(language)),
+    }
+}
+
 /// Foldable blocks of a text, sorted by header. Blank lines belong to the
 /// block around them, except at its end, where they stay visible. Blocks are
 /// always nested: one opened in a marked region ends in it at the latest, and
 /// one opened before it does not end inside.
-pub fn regions(text: &str, tab_width: usize) -> Vec<Region> {
-    let marked = marked_regions(text);
+pub fn regions(text: &str, tab_width: usize, language: Language) -> Vec<Region> {
+    let marked = delimited(text, language);
     let headers: BTreeSet<usize> = marked.iter().map(|r| r.header).collect();
     let mut ends = marked.iter().peekable();
     let mut found = marked.clone();
@@ -158,8 +226,9 @@ pub fn regions(text: &str, tab_width: usize) -> Vec<Region> {
 }
 
 /// Folding state of a document.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Folding {
+    language: Language,
     /// Text the state matches, to follow the headers when it changes.
     text: String,
     tab_width: usize,
@@ -186,7 +255,36 @@ pub struct Folding {
     galley: Option<(Arc<Galley>, Arc<Galley>)>,
 }
 
+impl Default for Folding {
+    fn default() -> Self {
+        Self {
+            language: Language::KickAss,
+            text: String::new(),
+            tab_width: 0,
+            regions: Vec::new(),
+            marked: BTreeSet::new(),
+            folded: BTreeSet::new(),
+            labels: BTreeMap::new(),
+            hidden: Vec::new(),
+            edited: false,
+            changed: false,
+            restored: false,
+            scroll_to_cursor: false,
+            last_cursor: 0,
+            galley: None,
+        }
+    }
+}
+
 impl Folding {
+    /// The language of the text changed: its blocks are found again by the
+    /// next [`Self::sync`].
+    pub fn set_language(&mut self, language: Language) {
+        self.language = language;
+        // No text has this width.
+        self.tab_width = 0;
+    }
+
     /// Follows the text: folded blocks move with their header, and those
     /// whose header is gone are forgotten.
     pub fn sync(&mut self, text: &str) {
@@ -202,8 +300,16 @@ impl Folding {
             self.edited = true;
         }
         self.tab_width = tab_width;
-        self.regions = regions(text, tab_width);
-        self.marked = marked_regions(text).iter().map(|r| r.header).collect();
+        self.regions = regions(text, tab_width, self.language);
+        let markers = |r: &&Region| {
+            let header = text.split('\n').nth(r.header).unwrap_or("");
+            is_marker(header, marker_comment(self.language), "region")
+        };
+        self.marked = delimited(text, self.language)
+            .iter()
+            .filter(markers)
+            .map(|r| r.header)
+            .collect();
         let regions = &self.regions;
         self.folded.retain(|&h| find(regions, h).is_some());
         self.refresh();
@@ -276,7 +382,8 @@ impl Folding {
         if !self.folded.is_empty() {
             for (n, line) in self.text.split('\n').enumerate() {
                 if self.marked.contains(&n) && self.folded.contains(&n) {
-                    self.labels.insert(n, Label::new(line));
+                    self.labels
+                        .insert(n, Label::new(line, marker_comment(self.language)));
                 }
             }
         }
@@ -560,7 +667,11 @@ end:
     rts";
 
     fn found(text: &str) -> Vec<(usize, usize)> {
-        regions(text, 4)
+        found_in(Language::KickAss, text)
+    }
+
+    fn found_in(language: Language, text: &str) -> Vec<(usize, usize)> {
+        regions(text, 4, language)
             .iter()
             .map(|r| (r.header, r.last))
             .collect()
@@ -639,6 +750,41 @@ end:
             found("//region A\n//region B\nnop\n//endregion\n//endregion"),
             [(0, 4), (1, 3)]
         );
+    }
+
+    #[test]
+    fn blocks_of_a_64tass_source() {
+        let found = |text| found_in(Language::Tass, text);
+        // Labels at the start of the line do not split a block.
+        assert_eq!(
+            found("wait .macro\n    nop\nloop bne loop\n    .endm\n    rts"),
+            [(0, 3)]
+        );
+        assert_eq!(
+            found(".if a\n.proc\nnop\n.pend\n.else\nnop\n.fi\nrts"),
+            [(0, 6), (1, 3)]
+        );
+        // Text in a comment or a string, and ends without a start.
+        assert_eq!(found("; .proc\nnop\n.pend\n.text \".block\"\n.bend"), []);
+        assert_eq!(found(".proc\nnop\n.bend\nnop"), []);
+        assert_eq!(found(";region A\nnop\n;endregion"), [(0, 2)]);
+        assert_eq!(found("//region A\nnop\n//endregion"), []);
+        // Those that cross: the outer one is kept.
+        assert_eq!(found(".block\n;region\n.bend\n;endregion"), [(0, 2)]);
+        assert_eq!(
+            found_in(Language::KickAss, ";region A\nnop\n;endregion"),
+            []
+        );
+
+        let mut f = Folding::default();
+        f.set_language(Language::Tass);
+        f.sync(";region Init code\nnop\n;endregion\n.proc\nnop\n.pend");
+        f.fold_all();
+        assert_eq!(f.label(0).map(|l| l.text.as_str()), Some("Init code"));
+        assert_eq!(f.label(3), None, "shown as it is");
+        f.set_language(Language::KickAss);
+        f.sync(";region Init code\nnop\n;endregion\n.proc\nnop\n.pend");
+        assert!(!f.has_regions());
     }
 
     #[test]

@@ -3,8 +3,8 @@
 //!
 //! The data comes from the documentation packs (decision 0048): the
 //! instruction sets (`instructions.toml` of the `6510`, `65c02` and `dtv`
-//! packs) and the KickAss directives (`keywords.toml` of language
-//! `kickass`). Without them there is no hover help.
+//! packs) and the directives (`keywords.toml` of language `kickass`; of
+//! `64tass`, with its functions). Without them there is no hover help.
 
 use std::ops::Range;
 
@@ -16,22 +16,27 @@ use c64_i18n::tr;
 use egui::{Grid, RichText, Ui, vec2};
 
 use crate::help_ui::{Docs, Follow};
-use crate::highlight::{Token, TokenKind};
+use crate::highlight::{Language, Token, TokenKind, tass};
 
 /// Section of the KickAss manual opened for a directive whose own section
 /// is not found: the list of directives in the appendix.
 const FALLBACK_SECTION: &str = "Assembler Directives";
 
-/// Language of the keywords of the directives.
-const DIRECTIVES_LANGUAGE: &str = "kickass";
+/// Language of the keywords of the directives of each assembler.
+fn directives_language(language: Language) -> &'static str {
+    match language {
+        Language::Tass => "64tass",
+        _ => "kickass",
+    }
+}
 
 /// What the hover help knows, taken from the packs shown.
 #[derive(Default)]
 pub struct HoverData {
     /// Instruction sets, by processor, with the document they come from.
     sets: Vec<(String, InstructionSet)>,
-    /// KickAss directives, with the document they come from.
-    directives: Option<(String, Keywords)>,
+    /// Directives, by assembler, with the document they come from.
+    directives: Vec<(String, Keywords)>,
 }
 
 impl HoverData {
@@ -42,9 +47,11 @@ impl HoverData {
             self.sets.push((id.clone(), set.clone()));
         }
         if let Some(k) = &pack.keywords
-            && k.language == DIRECTIVES_LANGUAGE
+            && [Language::KickAss, Language::Tass]
+                .iter()
+                .any(|l| k.language == directives_language(*l))
         {
-            self.directives = Some((id.clone(), k.clone()));
+            self.directives.push((id.clone(), k.clone()));
         }
     }
 
@@ -68,31 +75,36 @@ impl HoverData {
         Some((found.0.clone(), found.1.clone()))
     }
 
+    fn keywords(&self, language: Language) -> Option<&(String, Keywords)> {
+        let wanted = directives_language(language);
+        self.directives.iter().find(|(_, k)| k.language == wanted)
+    }
+
     /// What an instruction or a directive (without its dot) does, in a few
     /// words; `None` without the packs.
-    pub fn title(&self, word: &str, is_directive: bool) -> Option<&str> {
+    pub fn title(&self, language: Language, word: &str, is_directive: bool) -> Option<&str> {
         if is_directive {
-            let (_, k) = self.directives.as_ref()?;
+            let (_, k) = self.keywords(language)?;
             return k.lookup(word).map(|k| k.summary.as_str());
         }
         let mut sets = self.set(CPU_MANUAL).into_iter().chain(&self.sets);
         sets.find_map(|(_, s)| Some(s.lookup(word)?.title.as_str()))
     }
 
-    fn directive(&self, word: &str) -> Option<(String, Keyword)> {
-        let (m, k) = self.directives.as_ref()?;
+    fn directive(&self, language: Language, word: &str) -> Option<(String, Keyword)> {
+        let (m, k) = self.keywords(language)?;
         Some((m.clone(), k.lookup(word)?.clone()))
     }
 }
 
-/// Instruction set chosen with `.cpu` in a KickAss source.
+/// Instruction set chosen with `.cpu`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cpu {
     /// `_6502` (default) and `_6502NoIllegals`.
     Nmos,
-    /// `_65c02`.
+    /// `_65c02`; for 64tass, `"65c02"` and those that extend it.
     C02,
-    /// `dtv`.
+    /// `dtv`; for 64tass, `"65dtv02"`.
     Dtv,
 }
 
@@ -115,12 +127,13 @@ fn cpu_at(tokens: &[Token], text: &str, byte: usize) -> Cpu {
         }
         let name: String = text[t.range.end..]
             .trim_start()
+            .trim_start_matches(['"', '\''])
             .chars()
             .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
             .collect();
         cpu = match name.to_ascii_lowercase().as_str() {
-            "_65c02" => Cpu::C02,
-            "dtv" => Cpu::Dtv,
+            "_65c02" | "65c02" | "65ce02" | "r65c02" | "w65c02" | "65816" | "65el02" => Cpu::C02,
+            "dtv" | "65dtv02" => Cpu::Dtv,
             _ => Cpu::Nmos,
         };
     }
@@ -181,7 +194,14 @@ pub struct Found {
 const IMPORT_KINDS: &[&str] = &["binary", "c64", "text", "source"];
 
 /// Topic of the token that contains the byte `byte` (bounds included).
-pub fn topic_at(tokens: &[Token], text: &str, byte: usize, data: &HoverData) -> Option<Found> {
+pub fn topic_at(
+    language: Language,
+    tokens: &[Token],
+    text: &str,
+    byte: usize,
+    data: &HoverData,
+) -> Option<Found> {
+    let is_tass = language == Language::Tass;
     let token = tokens
         .iter()
         .find(|t| t.range.start <= byte && byte <= t.range.end && t.range.start < t.range.end)?;
@@ -190,23 +210,32 @@ pub fn topic_at(tokens: &[Token], text: &str, byte: usize, data: &HoverData) -> 
         TokenKind::Mnemonic | TokenKind::IllegalMnemonic => {
             let name = word.split('.').next().unwrap_or(word);
             let cpu = cpu_at(tokens, text, token.range.start);
-            let (manual, i) = data.instruction(cpu, name)?;
+            let (manual, i) = data
+                .instruction(cpu, name)
+                .or_else(|| is_tass.then(|| data.instruction(cpu, &tass::usual_name(name)))?)?;
             Topic::Instr(manual, Box::new(i))
         }
         TokenKind::Directive => {
-            let name = if IMPORT_KINDS.contains(&word.to_ascii_lowercase().as_str()) {
+            let name = if !is_tass && IMPORT_KINDS.contains(&word.to_ascii_lowercase().as_str()) {
                 ".import"
             } else {
                 word
             };
-            let (manual, k) = data.directive(name)?;
+            let (manual, k) = data.directive(language, name)?;
+            Topic::Directive(manual, Box::new(k))
+        }
+        TokenKind::Function if is_tass => {
+            let (manual, k) = data.directive(language, &format!("{word}()"))?;
             Topic::Directive(manual, Box::new(k))
         }
         _ => return None,
     };
     let rest = &text[token.range.end..];
     let line = rest.split('\n').next().unwrap_or("");
-    let line = line.split("//").next().unwrap_or("");
+    let line = match is_tass {
+        true => line,
+        false => line.split("//").next().unwrap_or(""),
+    };
     let operand = line.split(';').next().unwrap_or("").trim().to_string();
     Some(Found {
         range: token.range.clone(),
@@ -234,7 +263,7 @@ fn literal_is_byte(s: &str) -> Option<bool> {
 }
 
 /// Possible modes from the written operand and the mnemonic suffix (`.z`
-/// forces zero page, `.a` absolute).
+/// forces zero page, `.a` absolute; `@b` and `@w` do in a 64tass operand).
 pub fn guess_modes(operand: &str, suffix: &str) -> Vec<Mode> {
     use Mode::*;
     let o: String = operand
@@ -242,6 +271,11 @@ pub fn guess_modes(operand: &str, suffix: &str) -> Vec<Mode> {
         .filter(|c| !c.is_whitespace())
         .collect::<String>()
         .to_ascii_lowercase();
+    let (o, suffix) = match (o.strip_prefix("@b"), o.strip_prefix("@w")) {
+        (Some(o), _) => (o.to_owned(), "z"),
+        (_, Some(o)) => (o.to_owned(), "a"),
+        _ => (o, suffix),
+    };
     if o.is_empty() || o == "a" {
         return vec![Imp, Acc];
     }
@@ -412,7 +446,6 @@ pub fn popup(ui: &mut Ui, found: &Found, docs: &mut Docs) -> Option<Follow> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::highlight::Language;
     use Mode::*;
 
     /// Hover data of the public packs' sources (the `docs` repository next
@@ -464,13 +497,26 @@ mod tests {
              [[keyword]]\nname = \".import\"\nsummary = \"Imports.\"\n",
         )
         .unwrap();
-        data.directives = Some(("kickass-directives".into(), keywords));
+        data.directives
+            .push(("kickass-directives".into(), keywords));
+        let keywords: Keywords = toml::from_str(
+            "language = \"64tass\"\n[[keyword]]\nname = \".byte\"\nsummary = \"Tass.\"\n\
+             [[keyword]]\nname = \"byte()\"\nsummary = \"Function.\"\n",
+        )
+        .unwrap();
+        data.directives.push(("64tass-directives".into(), keywords));
         data
     }
 
     fn at(text: &str, needle: &str, data: &HoverData) -> Option<Found> {
         let byte = text.find(needle).unwrap() + 1;
-        topic_at(&Language::KickAss.tokenize(text), text, byte, data)
+        topic_at(
+            Language::KickAss,
+            &Language::KickAss.tokenize(text),
+            text,
+            byte,
+            data,
+        )
     }
 
     fn instr_name(f: &Found) -> Option<(&str, &str)> {
@@ -525,7 +571,7 @@ mod tests {
         // No illegal opcode on a 65C02, but before `.cpu` it is a 6510.
         let second = src.rfind("isb").unwrap() + 1;
         let tokens = Language::KickAss.tokenize(src);
-        assert!(topic_at(&tokens, src, second, &data).is_none());
+        assert!(topic_at(Language::KickAss, &tokens, src, second, &data).is_none());
         assert!(at(src, "isb", &data).is_some());
     }
 
@@ -571,7 +617,53 @@ mod tests {
             assert!(data.instruction(Cpu::Dtv, m).is_some(), "DTV {m}");
         }
         for d in DIRECTIVES {
-            assert!(data.directive(d).is_some(), ".{d} has no help");
+            let found = data.directive(Language::KickAss, d);
+            assert!(found.is_some(), ".{d} has no help");
+        }
+    }
+
+    #[test]
+    fn help_of_a_64tass_source() {
+        let data = sample_data();
+        let src = "start .byte BYTE(1)\n lda @w $20 // 2 ; x\n .cpu \"65c02\"\n bra start\n";
+        let at = |needle: &str| {
+            let byte = src.find(needle).unwrap() + 1;
+            let tokens = Language::Tass.tokenize(src);
+            topic_at(Language::Tass, &tokens, src, byte, &data)
+        };
+        let summary = |f: Option<Found>| match f?.topic {
+            Topic::Directive(m, k) => Some((m, k.summary)),
+            Topic::Instr(..) => None,
+        };
+        let of = |s: &str| Some(("64tass-directives".to_owned(), s.to_owned()));
+        assert_eq!(summary(at(".byte")), of("Tass."));
+        assert_eq!(summary(at("BYTE(")), of("Function."));
+        let lda = at("lda").unwrap();
+        assert_eq!(lda.operand, "@w $20 // 2");
+        assert_eq!(guess_modes("@w $20", ""), [Abs, Rel]);
+        assert_eq!(guess_modes("@b label,x", ""), [Zpx, Rel]);
+        assert!(at("bra").is_some_and(|f| instr_name(&f) == Some(("65c02", "bra"))));
+    }
+
+    /// Every directive and function of 64tass has help.
+    #[test]
+    fn every_64tass_word_has_help() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/manuals");
+        let Ok(packs) = c64_docs::authored::build(&dir.join("64tass-directives")) else {
+            eprintln!("SKIPPED: no manual 64tass-directives in {}", dir.display());
+            return;
+        };
+        for pack in &packs {
+            let mut data = HoverData::default();
+            data.add(pack);
+            for d in tass::DIRECTIVES {
+                let found = data.directive(Language::Tass, &format!(".{d}"));
+                assert!(found.is_some_and(|(_, k)| k.name.starts_with('.')), ".{d}");
+            }
+            for f in tass::FUNCTIONS {
+                let found = data.directive(Language::Tass, &format!("{f}()"));
+                assert!(found.is_some(), "{f}()");
+            }
         }
     }
 }

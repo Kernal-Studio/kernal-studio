@@ -260,6 +260,16 @@ impl IdeApp {
                 }
             }
             m.separator();
+            let has_comments = self
+                .active_text()
+                .is_some_and(|a| self.docs[a].language.line_comment().is_some());
+            let item = Item::new(tr!("Comment or uncomment lines"))
+                .keys(SC_COMMENT)
+                .enabled(has_comments);
+            if m.item(item) {
+                self.toggle_comment(ctx);
+                self.focus_editor = true;
+            }
             let item = Item::new(tr!("Suggest words"))
                 .keys(SC_COMPLETE)
                 .enabled(has_text);

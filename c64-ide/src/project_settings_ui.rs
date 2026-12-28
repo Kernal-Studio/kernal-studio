@@ -43,6 +43,10 @@ pub struct ProjectSettings {
     files: Vec<String>,
     /// Is KickAss set up in `c64.toml`?
     kickass_ready: bool,
+    /// Is the program 64tass found?
+    tass_ready: bool,
+    /// 64tass: names that differ by their capitals are not the same.
+    case_sensitive: bool,
     error: Option<String>,
 }
 
@@ -58,6 +62,7 @@ impl ProjectSettings {
         project: &Project,
         tree: &[TreeNode],
         kickass_ready: bool,
+        tass_ready: bool,
         default_video: VideoStandard,
         default_sid: SidModel,
         roms: c64_core::RomPresence,
@@ -83,6 +88,8 @@ impl ProjectSettings {
             default_sid,
             files,
             kickass_ready,
+            tass_ready,
+            case_sensitive: project.build.case_sensitive,
             error: None,
         }
     }
@@ -123,6 +130,19 @@ impl ProjectSettings {
                     ui.visuals().warn_fg_color,
                     tr!("KickAss is not configured: see File ▸ Settings ▸ Tools ▸ Assembler."),
                 );
+            }
+            if self.assembler == AssemblerKind::Tass {
+                if !self.tass_ready {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        tr!("64tass is not found: see File ▸ Settings ▸ Tools ▸ Assembler."),
+                    );
+                }
+                ui.checkbox(&mut self.case_sensitive, tr!("Case-sensitive names"))
+                    .on_hover_text(tr!(
+                        "Loop and LOOP are two names. Instructions and directives are then written \
+                         in lower case."
+                    ));
             }
             ui.label(tr!("Also create, next to the PRG:"));
             ui.horizontal(|ui| {
@@ -244,6 +264,7 @@ impl ProjectSettings {
         project.config.name = self.name.trim().to_owned();
         project.config.main = self.main.clone();
         project.build.assembler = self.assembler;
+        project.build.case_sensitive = self.case_sensitive;
         project.build.disk = self.disk;
         project.build.tape = self.tape;
         project.build.cartridge = self.cartridge;
@@ -263,7 +284,7 @@ fn section(ui: &mut Ui, title: &str) {
     ui.separator();
 }
 
-/// The two assemblers, each with what it implies.
+/// The assemblers, each with what it implies.
 pub fn assembler_choice(ui: &mut Ui, kind: &mut AssemblerKind) {
     for (value, label, help) in [
         (
@@ -275,6 +296,11 @@ pub fn assembler_choice(ui: &mut Ui, kind: &mut AssemblerKind) {
             AssemblerKind::KickAss,
             "KickAss",
             tr!("Macros, loops, scripts… Requires Java and KickAss.jar."),
+        ),
+        (
+            AssemblerKind::Tass,
+            "64tass",
+            tr!("Turbo Assembler syntax, macros, scopes, sections. Requires the program 64tass."),
         ),
     ] {
         ui.radio_value(kind, value, label);

@@ -575,10 +575,11 @@ impl eframe::App for IdeApp {
         let ctx = ui.ctx().clone();
         crate::centering::update_main_window(&ctx, frame);
         // A .bas file of a C128 project is BASIC 7.0 (decision 0021), of a
-        // C16 or Plus/4 project BASIC 3.5 (decision 0022).
-        let machine = self.project_machine();
+        // C16 or Plus/4 project BASIC 3.5 (decision 0022); a .asm file has
+        // the syntax of the assembler of the project (decision 0056).
+        let (machine, assembler) = (self.project_machine(), self.project_assembler());
         for doc in &mut self.docs {
-            doc.set_language(doc.language.for_machine(machine));
+            doc.follow_project(machine, assembler);
         }
         self.apply_ui_theme(&ctx);
         self.apply_fonts(&ctx);

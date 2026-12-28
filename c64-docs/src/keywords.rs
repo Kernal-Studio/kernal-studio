@@ -51,7 +51,7 @@ pub struct Keywords {
 
 impl Keyword {
     /// Anchor of its generated page: `print`, `chr` for `CHR$`, `print-file`
-    /// for `PRINT#`, `plus` for `+`.
+    /// for `PRINT#`, `byte-function` for `byte()`, `plus` for `+`.
     pub fn anchor(&self) -> String {
         let named = match self.name.as_str() {
             "+" => "plus",
@@ -70,6 +70,10 @@ impl Keyword {
         let mut anchor = crate::model::slug(&self.name);
         if self.name.ends_with('#') {
             anchor.push_str("-file");
+        }
+        // Next to the directive of the same name (`.byte` and `byte()`).
+        if self.name.ends_with("()") {
+            anchor.push_str("-function");
         }
         if anchor.is_empty() {
             anchor = format!("token-{:02x}", self.token.unwrap_or(0));
@@ -148,6 +152,8 @@ mod tests {
         };
         assert_eq!(kw("CHR$").anchor(), "chr");
         assert_eq!(kw("PRINT#").anchor(), "print-file");
+        assert_eq!(kw("byte()").anchor(), "byte-function");
+        assert_eq!(kw("TAB(").anchor(), "tab");
         assert_eq!(kw("+").anchor(), "plus");
         assert_eq!(kw("TAB(").anchor(), "tab");
     }

@@ -160,10 +160,12 @@ impl IdeApp {
     pub(super) fn load_document(&self, path: &Path) -> Result<Document, String> {
         self.bps.files_changed();
         if asset_ui::is_asset(path) {
-            return AssetEditor::open(path, self.chargen.as_deref(), self.project_video())
-                .map(Document::from_asset);
+            let mut asset = AssetEditor::open(path, self.chargen.as_deref(), self.project_video())?;
+            asset.assembler = self.project_assembler();
+            return Ok(Document::from_asset(asset));
         }
         let mut doc = Document::open(path)?;
+        doc.follow_project(self.project_machine(), self.project_assembler());
         doc.set_marks(crate::build_marks::of_file(&self.build_marks, path));
         doc.folding.restore(&doc.text, self.folds.of(path));
         Ok(doc)
@@ -312,8 +314,7 @@ impl IdeApp {
         // The labels of the source are named after the file.
         let source = |(_, to): &(PathBuf, PathBuf)| to.extension().is_some_and(|e| e == "asm");
         if renamed[1..].iter().any(source)
-            && let Err(e) =
-                AssetEditor::open(&new, None, self.project_video()).and_then(|asset| asset.export())
+            && let Err(e) = self.export_asset(&new)
         {
             errors.push(e);
         }
@@ -346,13 +347,16 @@ impl IdeApp {
             return (0, 0);
         };
         let main = project.main_path();
+        let language =
+            Language::KickAss.for_project(self.project_machine(), project.build.assembler);
         let (mut places, mut files) = (0, 0);
         for source in self.sources() {
-            if Language::from_path(&source.path) != Language::KickAss {
+            if !Language::from_path(&source.path).is_assembly() {
                 continue;
             }
-            let update =
-                |text: &str| crate::imports::update(text, &source.path, main.as_deref(), renamed);
+            let update = |text: &str| {
+                crate::imports::update(language, text, &source.path, main.as_deref(), renamed)
+            };
             match self.change_source(ctx, &source.path, true, update) {
                 Ok(0) => {}
                 Ok(count) => {

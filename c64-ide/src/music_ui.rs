@@ -16,7 +16,7 @@ use egui::{
 };
 
 use crate::asset_ui::{
-    AssetContext, EditorAction, Step, Undo, export_tools, history_buttons, tool_spacing,
+    AssetContext, EditorAction, ExportName, Step, Undo, export_tools, history_buttons, tool_spacing,
 };
 use crate::assets::music::{
     COMMANDS, Instrument, MAX_EFFECTS, MAX_INSTRUMENTS, MAX_PATTERNS, MAX_POSITIONS, MAX_ROWS,
@@ -312,7 +312,7 @@ impl MusicEditor {
         ui: &mut Ui,
         context: &AssetContext,
         path: &Path,
-        export_name: &str,
+        export_name: &ExportName,
         step: Option<Step>,
     ) -> EditorAction {
         let mut action = EditorAction::None;

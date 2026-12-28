@@ -5,6 +5,7 @@
 - **The indentation defines the blocks**, whatever the language. A line followed by more
   indented lines is a header; its block ends before the next line indented as much as it or
   less. No parsing of KickAss: the rule is predictable and works on code that does not assemble.
+  In 64tass sources, the pairs of directives make blocks too (decision 0056).
 - **Marked regions**: as in C#, the lines from `//region Description` to `//endregion` are a
   block, whatever their indentation. Both markers are comments for the assemblers; lower case,
   alone on their line. A folded region shows its description in a box. Regions can be nested,

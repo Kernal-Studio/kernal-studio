@@ -1,6 +1,6 @@
 # Kernal Studio
 
-Desktop IDE for Commodore 64 development, in Rust (egui + eframe): editor, KickAss/BASIC
+Desktop IDE for Commodore 64 development, in Rust (egui + eframe): editor, KickAss/64tass/BASIC
 build, cycle-exact emulator and debugger. Architecture and its rules:
 [docs/architecture.md](docs/architecture.md); design decisions:
 [docs/decisions/](docs/decisions/README.md); what is not done yet:
@@ -76,7 +76,7 @@ describes updates that skill in the same change.
 | `machines` | C128, C16 and Plus/4 (MMU, VDC, TED), features that depend on the machine, adding a machine |
 | `peripherals` | 1541 drive, datasette, cartridges, D64/T64, keyboard, joysticks and gamepads, audio, video |
 | `debugger` | Disassembly, breakpoints, expressions, watches, memory view, SID window, BASIC debugging |
-| `toolchain` | KernalKompiler (built-in assembler), KickAss, BASIC tokenizer and checker, debug info |
+| `toolchain` | KernalKompiler (built-in assembler), KickAss, 64tass, BASIC tokenizer and checker, debug info |
 | `asset-editors` | Sprite, font, bitmap and music (SID tracker) editors and their exports |
 | `help-docs` | Documentation packs (`.ksdoc`), documentation tabs, hover help data, docs repositories |
 | `user-manual` | Manual of the application (`../docs/manuals/kernal-studio`): what a change makes out of date, screenshots, languages, web site |

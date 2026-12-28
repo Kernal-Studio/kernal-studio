@@ -13,7 +13,9 @@ impl IdeApp {
             let byte = char_to_byte(&doc.text, chars);
             let tokens = doc.tokens();
             let data = self.help.hover_data();
-            if let Some(found) = crate::help_topic::topic_at(&tokens, &doc.text, byte, data) {
+            if let Some(found) =
+                crate::help_topic::topic_at(doc.language, &tokens, &doc.text, byte, data)
+            {
                 link = Some(found.topic.link(&mut self.help));
             }
         }

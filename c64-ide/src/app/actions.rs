@@ -200,12 +200,12 @@ impl IdeApp {
                 },
                 Action::ProjectSettings => {
                     if let Some(p) = &self.project {
-                        let ready = Config::load(self.emu.config_path())
-                            .is_ok_and(|c| c.kickass.jar.is_some());
+                        let config = Config::load(self.emu.config_path()).unwrap_or_default();
                         self.dialog = Some(Dialog::ProjectSettings(ProjectSettings::new(
                             p,
                             &self.tree,
-                            ready,
+                            config.kickass.jar.is_some(),
+                            config.has_tass(),
                             self.default_video,
                             self.default_sid,
                             self.emu.snapshot().roms,

@@ -13,6 +13,11 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 #[derive(Debug, Default, Deserialize)]
+pub struct TassConfig {
+    pub program: Option<PathBuf>,
+}
+
+#[derive(Debug, Default, Deserialize)]
 pub struct KickAssConfig {
     pub jar: Option<PathBuf>,
     pub java: Option<PathBuf>,
@@ -65,6 +70,8 @@ pub struct Config {
     pub tests: TestsConfig,
     #[serde(default)]
     pub kickass: KickAssConfig,
+    #[serde(default, rename = "64tass")]
+    pub tass: TassConfig,
 }
 
 pub fn workspace_root() -> PathBuf {
@@ -279,6 +286,19 @@ pub fn kickass() -> Option<c64_toolchain::KickAss> {
         Some(java) => ka.with_java(java),
         None => ka,
     })
+}
+
+/// 64tass as configured in `c64.toml`, or that of the PATH, or `None` (test
+/// skipped).
+pub fn tass() -> Option<c64_toolchain::tass::Tass> {
+    let set = load_config().tass.program;
+    let program = set.unwrap_or_else(|| c64_toolchain::tass::PROGRAM.into());
+    let tass = c64_toolchain::tass::Tass::new(program);
+    if let Err(e) = tass.version() {
+        eprintln!("SKIPPED: no 64tass: {e}");
+        return None;
+    }
+    Some(tass)
 }
 
 /// VIC-II test programs (`tests/fixtures/asm/vic/<name>.asm`).
