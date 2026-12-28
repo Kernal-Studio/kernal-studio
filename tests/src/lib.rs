@@ -13,6 +13,11 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 #[derive(Debug, Default, Deserialize)]
+pub struct AcmeConfig {
+    pub program: Option<PathBuf>,
+}
+
+#[derive(Debug, Default, Deserialize)]
 pub struct TassConfig {
     pub program: Option<PathBuf>,
 }
@@ -72,6 +77,8 @@ pub struct Config {
     pub kickass: KickAssConfig,
     #[serde(default, rename = "64tass")]
     pub tass: TassConfig,
+    #[serde(default)]
+    pub acme: AcmeConfig,
 }
 
 pub fn workspace_root() -> PathBuf {
@@ -286,6 +293,19 @@ pub fn kickass() -> Option<c64_toolchain::KickAss> {
         Some(java) => ka.with_java(java),
         None => ka,
     })
+}
+
+/// ACME as configured in `c64.toml`, or that of the PATH, or `None` (test
+/// skipped).
+pub fn acme() -> Option<c64_toolchain::acme::Acme> {
+    let set = load_config().acme.program;
+    let program = set.unwrap_or_else(|| c64_toolchain::acme::PROGRAM.into());
+    let acme = c64_toolchain::acme::Acme::new(program);
+    if let Err(e) = acme.version() {
+        eprintln!("SKIPPED: no ACME: {e}");
+        return None;
+    }
+    Some(acme)
 }
 
 /// 64tass as configured in `c64.toml`, or that of the PATH, or `None` (test

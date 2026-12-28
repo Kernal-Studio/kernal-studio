@@ -41,13 +41,20 @@ pub struct ProjectSettings {
     default_sid: SidModel,
     /// Source files offered as the main file.
     files: Vec<String>,
-    /// Is KickAss set up in `c64.toml`?
-    kickass_ready: bool,
-    /// Is the program 64tass found?
-    tass_ready: bool,
+    ready: Ready,
     /// 64tass: names that differ by their capitals are not the same.
     case_sensitive: bool,
+    /// ACME: version the sources were written for.
+    acme_dialect: Option<String>,
     error: Option<String>,
+}
+
+/// External assemblers that can run.
+pub struct Ready {
+    /// Set up in `c64.toml`.
+    pub kickass: bool,
+    pub tass: bool,
+    pub acme: bool,
 }
 
 /// What the user did in the window.
@@ -61,8 +68,7 @@ impl ProjectSettings {
     pub fn new(
         project: &Project,
         tree: &[TreeNode],
-        kickass_ready: bool,
-        tass_ready: bool,
+        ready: Ready,
         default_video: VideoStandard,
         default_sid: SidModel,
         roms: c64_core::RomPresence,
@@ -87,9 +93,9 @@ impl ProjectSettings {
             sid_model: project.config.sid_model,
             default_sid,
             files,
-            kickass_ready,
-            tass_ready,
+            ready,
             case_sensitive: project.build.case_sensitive,
+            acme_dialect: project.build.acme_dialect.clone(),
             error: None,
         }
     }
@@ -125,14 +131,14 @@ impl ProjectSettings {
             section(ui, tr!("Compilation"));
             ui.label(tr!("Assembler:"));
             assembler_choice(ui, &mut self.assembler);
-            if self.assembler == AssemblerKind::KickAss && !self.kickass_ready {
+            if self.assembler == AssemblerKind::KickAss && !self.ready.kickass {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,
                     tr!("KickAss is not configured: see File ▸ Settings ▸ Tools ▸ Assembler."),
                 );
             }
             if self.assembler == AssemblerKind::Tass {
-                if !self.tass_ready {
+                if !self.ready.tass {
                     ui.colored_label(
                         ui.visuals().warn_fg_color,
                         tr!("64tass is not found: see File ▸ Settings ▸ Tools ▸ Assembler."),
@@ -143,6 +149,15 @@ impl ProjectSettings {
                         "Loop and LOOP are two names. Instructions and directives are then written \
                          in lower case."
                     ));
+            }
+            if self.assembler == AssemblerKind::Acme {
+                if !self.ready.acme {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        tr!("ACME is not found: see File ▸ Settings ▸ Tools ▸ Assembler."),
+                    );
+                }
+                self.dialect_choice(ui);
             }
             ui.label(tr!("Also create, next to the PRG:"));
             ui.horizontal(|ui| {
@@ -260,11 +275,46 @@ impl ProjectSettings {
         outcome
     }
 
+    /// Old sources are read as the version of ACME they were written for did.
+    fn dialect_choice(&mut self, ui: &mut Ui) {
+        let name = |first: &str, last: &str| match first == last {
+            true => format!("ACME {first}"),
+            false => tr!("ACME {first} to {last}", first = first, last = last),
+        };
+        let current = tr!("Installed version");
+        let dialects = c64_toolchain::acme::DIALECTS;
+        ui.horizontal(|ui| {
+            ui.label(tr!("Sources written for:"));
+            let shown = match self.acme_dialect.as_deref() {
+                None => current.to_owned(),
+                Some(set) => match dialects.iter().find(|(first, _)| *first == set) {
+                    Some((first, last)) => name(first, last),
+                    None => format!("ACME {set}"),
+                },
+            };
+            egui::ComboBox::from_id_salt("project-settings-dialect")
+                .selected_text(shown)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.acme_dialect, None, current);
+                    for (first, last) in dialects {
+                        let value = Some((*first).to_owned());
+                        ui.selectable_value(&mut self.acme_dialect, value, name(first, last));
+                    }
+                });
+        })
+        .response
+        .on_hover_text(tr!(
+            "For sources that the installed version refuses or reads differently: !cbm, !realpc, \
+             backslash in texts…"
+        ));
+    }
+
     fn save(&self, project: &mut Project) -> Result<(), String> {
         project.config.name = self.name.trim().to_owned();
         project.config.main = self.main.clone();
         project.build.assembler = self.assembler;
         project.build.case_sensitive = self.case_sensitive;
+        project.build.acme_dialect = self.acme_dialect.clone();
         project.build.disk = self.disk;
         project.build.tape = self.tape;
         project.build.cartridge = self.cartridge;
@@ -302,6 +352,11 @@ pub fn assembler_choice(ui: &mut Ui, kind: &mut AssemblerKind) {
             "64tass",
             tr!("Turbo Assembler syntax, macros, scopes, sections. Requires the program 64tass."),
         ),
+        (
+            AssemblerKind::Acme,
+            "ACME",
+            tr!("ACME syntax, macros, zones, loops. Requires the program ACME."),
+        ),
     ] {
         ui.radio_value(kind, value, label);
         ui.indent(label, |ui| ui.label(RichText::new(help).small().weak()));
@@ -313,11 +368,7 @@ fn add_sources(project: &Project, nodes: &[TreeNode], out: &mut Vec<String>) {
     for node in nodes {
         if let Some(children) = &node.children {
             add_sources(project, children, out);
-        } else if node
-            .path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("asm") || e.eq_ignore_ascii_case("bas"))
-        {
+        } else if crate::project::is_main_source(&node.path) {
             out.push(project.relative_name(&node.path));
         }
     }

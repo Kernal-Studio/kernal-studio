@@ -1,11 +1,12 @@
 //! Build toolchain: KernalKompiler, the built-in assembler ([`builtin`]), or KickAss (a Java
-//! JAR) or 64tass ([`tass`]) run as a subprocess, and the tokenizer of the BASIC programs ([`basic`]). All give the
+//! JAR), 64tass ([`tass`]) or ACME ([`acme`]) run as a subprocess, and the tokenizer of the BASIC programs ([`basic`]). All give the
 //! same [`BuildOutput`].
 //!
 //! The errors of KickAss are read from the file written by the `-asminfo` option (a stable
 //! format, documented by KickAss), not from the console text.
 //! Reference version: KickAss 5.25.
 
+pub mod acme;
 mod asminfo;
 pub mod basic;
 pub mod builtin;
@@ -84,6 +85,7 @@ pub enum Assembler {
     KernalKompiler,
     KickAss(KickAss),
     Tass(tass::Tass),
+    Acme(acme::Acme),
     /// For a BASIC program ([`basic`]).
     Basic,
     /// For a BASIC 7.0 program of the C128 (decision 0021).
@@ -112,6 +114,7 @@ impl Assembler {
             Self::KernalKompiler => builtin::assemble_with(source, out_dir, defines),
             Self::KickAss(ka) => ka.assemble_with(source, out_dir, defines),
             Self::Tass(tass) => tass.assemble_with(source, out_dir, defines),
+            Self::Acme(acme) => acme.assemble_with(source, out_dir, defines),
             Self::Basic => basic::build(source, out_dir),
             Self::Basic7 => basic::build_for(source, out_dir, basic::Dialect::V7),
             Self::Basic35 => basic::build_for(source, out_dir, basic::Dialect::V35),

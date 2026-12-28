@@ -7,7 +7,7 @@ use c64_i18n::tr;
 use egui::{Event, Key, Ui, vec2};
 
 use crate::help_topic::HoverData;
-use crate::highlight::{Language, Token, TokenKind, basic, kickass, tass};
+use crate::highlight::{Language, Token, TokenKind, acme, basic, kickass, tass};
 use crate::source_symbols::{Name, NameKind, scope_at};
 
 /// Letters typed before the list opens by itself.
@@ -89,6 +89,7 @@ pub fn find(place: &Place, asked: bool) -> Option<Found> {
     let (start, words, least) = match place.language {
         Language::KickAss => assembly(place)?,
         Language::Tass => tass_words(place)?,
+        Language::Acme => acme_words(place)?,
         _ => basic_words(place),
     };
     let typed = &text[start..byte];
@@ -155,7 +156,7 @@ fn in_text(place: &Place) -> bool {
                 TokenKind::Comment => {
                     word.starts_with("/*") && word.len() > 3 && word.ends_with("*/")
                 }
-                TokenKind::String if place.language == Language::Tass => {
+                TokenKind::String if place.language != Language::KickAss => {
                     let quoted = word.trim_start_matches(|c: char| c.is_ascii_alphabetic());
                     quoted.len() > 1 && quoted.ends_with(&quoted[..1])
                 }
@@ -515,6 +516,110 @@ fn tass_words(place: &Place) -> Option<Words> {
         }
     }
     Some((start, words, MIN_LETTERS))
+}
+
+/// Where the word that starts at `word` is in a line of an ACME source.
+fn acme_spot(place: &Place, line_start: usize, word: usize) -> Spot {
+    let text = place.text;
+    let mut spot = Spot::Statement;
+    let mut at = line_start;
+    let mut directive = String::new();
+    let blank = |r: Range<usize>| text.get(r).is_none_or(|s| s.trim().is_empty());
+    let first = place.tokens.partition_point(|t| t.range.end <= line_start);
+    let before = place.tokens[first..].iter();
+    for t in before.take_while(|t| t.range.end <= word) {
+        if !blank(at..t.range.start) && spot == Spot::Statement {
+            spot = Spot::Operand;
+        }
+        at = t.range.end;
+        let sign = &text[t.range.clone()];
+        spot = match t.kind {
+            TokenKind::Comment => return Spot::Nothing,
+            TokenKind::Operator if ["{", "}", ":"].contains(&sign) => Spot::Statement,
+            TokenKind::Operator if sign == "=" => Spot::Operand,
+            TokenKind::Directive => {
+                directive = sign.to_ascii_lowercase();
+                match directive.as_str() {
+                    // A new name, or that of a processor.
+                    "!macro" | "!zone" | "!zn" | "!subzone" | "!sz" | "!set" | "!addr"
+                    | "!address" | "!for" | "!cpu" => Spot::Nothing,
+                    _ => Spot::Operand,
+                }
+            }
+            // The bounds of a loop.
+            TokenKind::Operator | TokenKind::Keyword if directive == "!for" => Spot::Operand,
+            _ if spot == Spot::Nothing => continue,
+            TokenKind::Label | TokenKind::MultiLabel if spot == Spot::Statement => continue,
+            _ => Spot::Operand,
+        };
+    }
+    match spot {
+        Spot::Statement if !blank(at..word) => Spot::Operand,
+        spot => spot,
+    }
+}
+
+/// [`assembly`] in an ACME source.
+fn acme_words(place: &Place) -> Option<Words> {
+    let (text, byte) = (place.text, place.byte);
+    let start = word_start(text, byte);
+    let line_start = text[..start].rfind('\n').map_or(0, |at| at + 1);
+    let before = &text[line_start..start];
+    let mut words = Vec::new();
+    if before.ends_with('!') {
+        if acme_spot(place, line_start, start - 1) != Spot::Statement {
+            return None;
+        }
+        words.extend(acme::DIRECTIVES.iter().map(|w| {
+            let title = place.hover.title(place.language, &format!("!{w}"), true);
+            Proposal {
+                label: format!("!{w}"),
+                ..word(w, detail(title), GROUP_NAME)
+            }
+        }));
+        return Some((start, words, 0));
+    }
+    // A number: not a word.
+    if text[start..byte].starts_with(|c: char| c.is_ascii_digit()) || before.ends_with(['$', '%']) {
+        return None;
+    }
+    // A local name is known with its sign.
+    let local = before.ends_with(['.', '@']);
+    let start = start - usize::from(local);
+    let least = if local { 0 } else { MIN_LETTERS };
+    let is_macro = |k| matches!(k, NameKind::Macro);
+    // `+name` calls a macro.
+    if text[line_start..start].ends_with('+')
+        && acme_spot(place, line_start, start - 1) == Spot::Statement
+    {
+        add_names(place, start, None, &mut words, is_macro);
+        return Some((start, words, 0));
+    }
+    match acme_spot(place, line_start, start) {
+        Spot::Nothing | Spot::ImportKind => return None,
+        // A new label.
+        Spot::Statement if local || start == line_start => return None,
+        Spot::Statement => {
+            let other_cpu = crate::help_topic::other_cpu_at(place.tokens, text, byte);
+            let (more, group) = if other_cpu {
+                (acme::OTHER_CPU_MNEMONICS, GROUP_WORD)
+            } else {
+                (acme::ILLEGAL_MNEMONICS, GROUP_RARE)
+            };
+            for (list, group) in [(kickass::MNEMONICS, GROUP_WORD), (more, group)] {
+                words.extend(list.iter().map(|w| {
+                    let title = place.hover.title(place.language, w, false);
+                    word(w, detail(title), group)
+                }));
+            }
+        }
+        Spot::Operand => {
+            add_names(place, start, None, &mut words, |k| !is_macro(k));
+            let new = |w: &&str| word(w, tr!("function").to_owned(), GROUP_RARE);
+            words.extend(acme::FUNCTIONS.iter().map(new));
+        }
+    }
+    Some((start, words, least))
 }
 
 /// Is `at` where a statement starts, after a label at most?
@@ -965,6 +1070,46 @@ mod tests {
             "m .macro\n lda #\\in|",
         ] {
             assert!(tass(text).is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn words_of_an_acme_source() {
+        let acme = |text: &str| at(Language::Acme, false, text, &[], false);
+        assert_eq!(acme("  ld|"), ["lda", "ldx", "ldy"]);
+        assert_eq!(acme("loop in|"), ["inc", "inx", "iny"]);
+        assert_eq!(acme("!if x { nop : in|"), ["inc", "inx", "iny"]);
+        assert_eq!(
+            acme("!cpu 65c02\n  st|"),
+            ["sta", "stp", "stx", "sty", "stz"]
+        );
+        assert_eq!(acme("!by|"), ["!by", "!byt", "!byte"][1..]);
+        assert_eq!(acme("x !PSEU|"), ["!pseudopc"]);
+        assert!(acme("  !byte si|").contains(&"sin".to_owned()));
+        let macros = "!macro wait .n {\n lda #.n\n}\nWIDTH = 40\nwide = 1\n";
+        assert_eq!(acme(&format!("{macros} +|")), ["wait"]);
+        assert_eq!(acme(&format!("{macros}x +w|")), ["wait"]);
+        assert_eq!(acme(&format!("{macros} lda #wi|")), ["wide", "WIDTH"]);
+        assert_eq!(acme("!macro wait .number {\n lda #.|"), [".number"]);
+        assert_eq!(acme("!for i, 0, wi| {\nwide = 1"), ["wide"]);
+        let local = "start nop\n.loop dex\n@cheap dey\n";
+        assert_eq!(acme(&format!("{local} bne .l|")), [".loop"]);
+        assert_eq!(acme(&format!("{local} bne @|")), ["@cheap"]);
+        assert!(acme(&format!("{local}other nop\n bne @|")).is_empty());
+        assert!(acme(&format!("{local}!zone x\n bne .|")).is_empty());
+        for text in [
+            "ld|",
+            "  ; ld|",
+            "  // ld|",
+            "  !text 'ld|",
+            "  !text \"ld|",
+            "  lda $ad|",
+            "  lda #!by|",
+            "wide = 1\n!macro wi|",
+            "wide = 1\n!zone wi|",
+            "wide = 1\n!set wi|",
+        ] {
+            assert!(acme(text).is_empty(), "{text}");
         }
     }
 

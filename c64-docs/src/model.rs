@@ -34,13 +34,14 @@ pub struct Section {
 /// of its Markdown source (` ```asm `): `asm` is KickAss/KernalKompiler
 /// assembly, `asm-classic` 6510 assembly in the classic syntax, where `;`
 /// starts a comment (KickAss reads it as a statement separator), `64tass`
-/// assembly for 64tass, `basic` is
+/// assembly for 64tass, `acme` for ACME, `basic` is
 /// BASIC V2, `basic-7` BASIC 7.0 of the C128, `basic-3.5` BASIC 3.5 of the C16
 /// and Plus/4. Other code (program output, tables, plain text) has none.
-pub const CODE_LANGUAGES: [&str; 6] = [
+pub const CODE_LANGUAGES: [&str; 7] = [
     "asm",
     "asm-classic",
     "64tass",
+    "acme",
     "basic",
     "basic-7",
     "basic-3.5",

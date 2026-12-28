@@ -155,7 +155,7 @@ impl IdeApp {
                             self.status = Some((tr!("Project settings saved.").into(), false));
                             self.apply_video();
                             self.apply_sid_model();
-                            if (before == AssemblerKind::Tass) != (after == AssemblerKind::Tass) {
+                            if !before.same_syntax(after) {
                                 self.convert_exports();
                             }
                         }

@@ -108,6 +108,7 @@ fn code_language(keywords: &str) -> Option<&'static str> {
         "basic-3.5" => Some("basic-3.5"),
         "kickass" | "kernalkompiler" => Some("asm"),
         "64tass" => Some("64tass"),
+        "acme" => Some("acme"),
         _ => None,
     }
 }

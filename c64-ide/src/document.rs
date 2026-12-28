@@ -333,11 +333,20 @@ impl Document {
     }
 
     /// Follows the machine and the assembler of the project: the language of a
-    /// text, the syntax of the exports of an asset.
-    pub fn follow_project(&mut self, machine: c64_core::Machine, assembler: AssemblerKind) {
+    /// text, the syntax of the exports of an asset. `main_folder`: that of the
+    /// main file.
+    pub fn follow_project(
+        &mut self,
+        machine: c64_core::Machine,
+        assembler: AssemblerKind,
+        main_folder: Option<&Path>,
+    ) {
         self.set_language(self.language.for_project(machine, assembler));
         for asset in self.assets_mut() {
             asset.assembler = assembler;
+            if asset.main_folder.as_deref() != main_folder {
+                asset.main_folder = main_folder.map(Path::to_path_buf);
+            }
         }
     }
 

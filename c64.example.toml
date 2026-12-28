@@ -29,6 +29,10 @@ jar = "/path/to/KickAss.jar"       # reference version: 5.25
 # [64tass]
 # program = "/usr/bin/64tass"      # optional: 64tass from the PATH by default; reference version: 1.60
 
+# Only for the projects that choose ACME in Project ▸ Project settings.
+# [acme]
+# program = "/usr/bin/acme"        # optional: acme from the PATH by default; reference version: 0.97
+
 # Files used by the tests. Settings ▸ VICE and tests can download them from
 # https://github.com/Kernal-Studio/test-resources and set these paths.
 [tests]

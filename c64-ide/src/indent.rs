@@ -42,7 +42,7 @@ pub fn pad_to_stop(line: &str, width: usize) -> String {
 
 /// Code lines indented by one tab, comments aligned on the same tab stop
 /// (the first one after the longest line). Lines without indentation
-/// (`label:`) start with `!`.
+/// (`label:`) start with `!`; a tab keeps the one of an indented `!byte`.
 pub fn code_block(lines: &[(&str, &str)], width: usize) -> String {
     code_block_with(lines, width, "//")
 }
@@ -54,7 +54,7 @@ pub fn code_block_with(lines: &[(&str, &str)], width: usize, mark: &str) -> Stri
         .map(|(c, _)| match c.strip_prefix('!') {
             Some(label) => label.to_string(),
             None if c.is_empty() => String::new(),
-            None => format!("{}{c}", unit(width)),
+            None => format!("{}{}", unit(width), c.strip_prefix('\t').unwrap_or(c)),
         })
         .collect();
     let longest = code

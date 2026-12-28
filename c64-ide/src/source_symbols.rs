@@ -1,5 +1,5 @@
 //! Names defined in the assembly sources, and the value of those that have one
-//! (`.const`, `.label`; `NAME = value` for 64tass). The symbol file of a build has no constants, and only exists
+//! (`.const`, `.label`; `NAME = value` for 64tass and ACME). The symbol file of a build has no constants, and only exists
 //! after a build.
 
 use std::collections::{HashMap, HashSet};
@@ -8,7 +8,7 @@ use std::ops::Range;
 use c64_debug::SymbolTable;
 
 use crate::highlight::tass::{self, Delimiter};
-use crate::highlight::{Language, Token, TokenKind};
+use crate::highlight::{Language, Token, TokenKind, acme};
 
 /// Definitions followed from one to another before giving up (cycles).
 const MAX_DEPTH: u8 = 16;
@@ -33,9 +33,10 @@ struct Definition {
 #[derive(Debug, Default)]
 pub struct Source {
     definitions: HashMap<String, Definition>,
-    /// 64tass: names are also found without regard to case, and `[…]` is a
-    /// list.
-    tass: bool,
+    /// 64tass: names are also found without regard to case.
+    any_case: bool,
+    /// 64tass and ACME: `[…]` is a list.
+    lists: bool,
 }
 
 impl Source {
@@ -54,14 +55,15 @@ impl Source {
         });
         Self {
             definitions,
-            tass: language == Language::Tass,
+            any_case: language == Language::Tass,
+            lists: matches!(language, Language::Tass | Language::Acme),
         }
     }
 
     /// Definition of `full`, exactly as written if there is one.
     fn get(&self, full: &str) -> Option<&Definition> {
         self.definitions.get(full).or_else(|| {
-            self.tass.then(|| {
+            self.any_case.then(|| {
                 let mut same = self.definitions.iter();
                 same.find(|(n, _)| n.eq_ignore_ascii_case(full))
                     .map(|(_, d)| d)
@@ -173,6 +175,7 @@ fn walk(
 ) -> Vec<String> {
     match language {
         Language::Tass => walk_tass(tokens, text, end, define),
+        Language::Acme => walk_acme(tokens, text, end, define),
         _ => walk_kickass(tokens, text, end, define),
     }
 }
@@ -303,6 +306,160 @@ fn walk_tass(
         }
     }
     tass_scope(&blocks, file_label.as_ref(), true)
+}
+
+/// Where the local names of an ACME source belong.
+#[derive(Clone, Copy, Default)]
+struct AcmeZone {
+    /// Byte where the zone or the macro starts: `.name` belongs to it.
+    start: usize,
+    /// Last global label in it: `@name` belongs to it.
+    label: usize,
+}
+
+impl AcmeZone {
+    /// Scope of a name, from its first character. The two kinds of local names
+    /// are private to their file.
+    fn scope(self, name: &str) -> Vec<String> {
+        let mut scope = self.all();
+        scope.truncate(match name.as_bytes().first() {
+            Some(b'.') => 1,
+            Some(b'@') => 2,
+            _ => 0,
+        });
+        scope
+    }
+
+    fn all(self) -> Vec<String> {
+        vec![format!("{{{}}}", self.start), format!("{{{}}}", self.label)]
+    }
+}
+
+/// First name of `rest`, its `.` or `@` included.
+fn acme_word(rest: &str) -> &str {
+    let bare = rest.strip_prefix(['.', '@']).unwrap_or(rest);
+    let end = bare
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .unwrap_or(bare.len());
+    match end {
+        0 => "",
+        _ => &rest[..rest.len() - bare.len() + end],
+    }
+}
+
+/// [`walk`] in an ACME source.
+fn walk_acme(
+    tokens: &[Token],
+    text: &str,
+    end: usize,
+    mut define: impl FnMut(&str, Found),
+) -> Vec<String> {
+    let mut zone = AcmeZone::default();
+    // For each open `{`, the zone to go back to at its end.
+    let mut open: Vec<Option<AcmeZone>> = Vec::new();
+    // A block that starts on this line has its own zone.
+    let mut pending: Option<AcmeZone> = None;
+    let mut directive = String::new();
+    let mut last = 0;
+    for (n, t) in tokens.iter().enumerate() {
+        if t.range.start >= end {
+            break;
+        }
+        if text[last..t.range.start].contains('\n') {
+            pending = None;
+            directive.clear();
+        }
+        last = t.range.end;
+        let word = &text[t.range.clone()];
+        // The rest of the statement.
+        let rest = || {
+            let line = text[t.range.end..].split('\n').next().unwrap_or("");
+            let limit = t.range.end + line.len();
+            let next = tokens[n + 1..]
+                .iter()
+                .take_while(|t| t.range.start < limit)
+                .find(|t| {
+                    t.kind == TokenKind::Comment
+                        || t.kind == TokenKind::Operator
+                            && [":", "{", "}"].contains(&&text[t.range.clone()])
+                });
+            &text[t.range.end..next.map_or(limit, |t| t.range.start)]
+        };
+        let mut add = |name: &str, kind, expr, zone: AcmeZone| {
+            if !name.is_empty() {
+                let found = Found {
+                    expr,
+                    scope: zone.scope(name),
+                    kind,
+                    at: range_in(text, name),
+                };
+                define(name, found);
+            }
+        };
+        match (t.kind, word) {
+            (TokenKind::Label, _) => {
+                let value = acme::assignment(rest()).map(|v| v.trim().to_owned());
+                let kind = match (directive.as_str(), &value) {
+                    ("!set", _) => NameKind::Variable,
+                    ("!addr" | "!address", _) | (_, None) => NameKind::Label,
+                    _ => NameKind::Constant,
+                };
+                if value.is_none() && !word.starts_with(['.', '@']) {
+                    zone.label = t.range.start;
+                }
+                let value = value.filter(|_| kind != NameKind::Variable);
+                add(word, kind, value, zone);
+            }
+            (TokenKind::Directive, _) => {
+                directive = word.to_ascii_lowercase();
+                let start = t.range.start;
+                match directive.as_str() {
+                    "!macro" => {
+                        let rest = rest().trim_start();
+                        let name = acme_word(rest);
+                        add(name, NameKind::Macro, None, zone);
+                        pending = Some(zone);
+                        zone = AcmeZone {
+                            start,
+                            label: start,
+                        };
+                        for parameter in rest[name.len()..].split(',') {
+                            let parameter = parameter.trim_start().trim_start_matches('~');
+                            add(acme_word(parameter), NameKind::Variable, None, zone);
+                        }
+                    }
+                    "!zone" | "!zn" | "!subzone" | "!sz" => {
+                        pending = Some(zone);
+                        zone = AcmeZone {
+                            start,
+                            label: start,
+                        };
+                    }
+                    "!for" => {
+                        let name = acme_word(rest().trim_start());
+                        add(name, NameKind::Variable, None, zone);
+                    }
+                    _ => {}
+                }
+            }
+            (TokenKind::Operator, "{") => {
+                open.push(pending.take());
+                directive.clear();
+            }
+            (TokenKind::Operator, "}") => {
+                if let Some(Some(around)) = open.pop() {
+                    zone = around;
+                }
+                directive.clear();
+            }
+            (TokenKind::Operator, ":") => {
+                pending = None;
+                directive.clear();
+            }
+            _ => {}
+        }
+    }
+    zone.all()
 }
 
 /// [`walk`] in a source of KickAss or KernalKompiler.
@@ -447,17 +604,17 @@ impl Resolver<'_> {
             .map(|n| full_name(&scope[..n], name))
             .collect();
         for full in &names {
-            let tass = self.files[file].tass;
+            let any_case = self.files[file].any_case;
             let defined = self.files[file].get(full).is_some();
             if let Some(found) = self.defined_in(file, full) {
                 return Some(found);
             }
             let symbol = match self.symbols.value_of(full) {
-                None if tass => self.symbols.value_of_any_case(full),
+                None if any_case => self.symbols.value_of_any_case(full),
                 found => found,
             };
             if let Some(addr) = symbol {
-                let same = |l: &String| l == full || tass && l.eq_ignore_ascii_case(full);
+                let same = |l: &String| l == full || any_case && l.eq_ignore_ascii_case(full);
                 return Some(Named {
                     value: addr.into(),
                     is_label: self.symbols.labels_at(addr).iter().any(same),
@@ -522,7 +679,7 @@ impl Resolver<'_> {
 
     fn factor(&mut self, file: usize, scope: &[String], s: &mut &str) -> Option<i64> {
         for (open, close) in [('(', ')'), ('[', ']')] {
-            if open == '[' && self.files[file].tass {
+            if open == '[' && self.files[file].lists {
                 continue;
             }
             if eat(s, open) {
@@ -704,5 +861,59 @@ mod tests {
         assert_eq!(at("_loop", "_loop\n"), Some((0x812, true)));
         assert_eq!(at("vic.border", "two"), Some((0xd020, false)));
         assert_eq!(at("border", "two"), None);
+    }
+
+    #[test]
+    fn names_of_an_acme_source() {
+        let text = "SCREEN = $0400 ; screen\nLINE = SCREEN + 40*(2+1) : nop\n!addr BORDER = $d020\n\
+                    start\tlda #0\n.loop\tbne .loop\n@a\tbne @a\nnext: bne @a\n@a\trts\n\
+                    !macro fill .n, ~.to {\n.loop\tdex\nin\n}\n!zone draw {\n.loop\trts\n}\n\
+                    !zone last\n!for i, 0, 3 {\n.loop\tinx\n}\n!set n = 1\nLIST = [1]\n";
+        let tokens = Language::Acme.tokenize(text);
+        let at = |place: &str| text.find(place).unwrap();
+        let found: Vec<(String, NameKind)> = names(Language::Acme, &tokens, text)
+            .into_iter()
+            .map(|n| (full_name(&n.scope, &n.name), n.kind))
+            .collect();
+        let local = |start: usize, name: &str| format!("{{{start}}}.{name}");
+        let (start, next) = (at("start"), at("next"));
+        let (fill, draw, last) = (at("!macro"), at("!zone draw"), at("!zone last"));
+        use NameKind::*;
+        let expected = [
+            ("SCREEN".to_owned(), Constant),
+            ("LINE".to_owned(), Constant),
+            ("BORDER".to_owned(), Label),
+            ("start".to_owned(), Label),
+            (local(0, ".loop"), Label),
+            (local(0, &format!("{{{start}}}.@a")), Label),
+            ("next".to_owned(), Label),
+            (local(0, &format!("{{{next}}}.@a")), Label),
+            ("fill".to_owned(), Macro),
+            (local(fill, ".n"), Variable),
+            (local(fill, ".to"), Variable),
+            (local(fill, ".loop"), Label),
+            ("in".to_owned(), Label),
+            (local(draw, ".loop"), Label),
+            ("i".to_owned(), Variable),
+            (local(last, ".loop"), Label),
+            ("n".to_owned(), Variable),
+            ("LIST".to_owned(), Constant),
+        ];
+        assert_eq!(found, expected);
+
+        let source = Source::new(Language::Acme, &tokens, text);
+        let symbols = SymbolTable::new([("start", 0x0810, true)]);
+        let value = |name: &str| {
+            let named = resolve(name, &[], &source, &[], &symbols);
+            named.map(|n| (n.value, n.is_label))
+        };
+        assert_eq!(value("LINE"), Some((0x400 + 120, false)));
+        assert_eq!(value("line"), None);
+        assert_eq!(value("BORDER"), Some((0xd020, true)));
+        assert_eq!(value("start"), Some((0x810, true)));
+        assert_eq!(value("LIST"), None);
+        // After a block, the zone around it.
+        let scope = scope_at(Language::Acme, &tokens, text, last);
+        assert_eq!(scope[0], "{0}");
     }
 }

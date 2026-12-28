@@ -4,7 +4,7 @@
 //! The data comes from the documentation packs (decision 0048): the
 //! instruction sets (`instructions.toml` of the `6510`, `65c02` and `dtv`
 //! packs) and the directives (`keywords.toml` of language `kickass`; of
-//! `64tass`, with its functions). Without them there is no hover help.
+//! `64tass` and `acme`, with their functions). Without them there is no hover help.
 
 use std::ops::Range;
 
@@ -16,7 +16,7 @@ use c64_i18n::tr;
 use egui::{Grid, RichText, Ui, vec2};
 
 use crate::help_ui::{Docs, Follow};
-use crate::highlight::{Language, Token, TokenKind, tass};
+use crate::highlight::{Language, Token, TokenKind, acme, tass};
 
 /// Section of the KickAss manual opened for a directive whose own section
 /// is not found: the list of directives in the appendix.
@@ -26,6 +26,7 @@ const FALLBACK_SECTION: &str = "Assembler Directives";
 fn directives_language(language: Language) -> &'static str {
     match language {
         Language::Tass => "64tass",
+        Language::Acme => "acme",
         _ => "kickass",
     }
 }
@@ -47,7 +48,7 @@ impl HoverData {
             self.sets.push((id.clone(), set.clone()));
         }
         if let Some(k) = &pack.keywords
-            && [Language::KickAss, Language::Tass]
+            && [Language::KickAss, Language::Tass, Language::Acme]
                 .iter()
                 .any(|l| k.language == directives_language(*l))
         {
@@ -97,7 +98,7 @@ impl HoverData {
     }
 }
 
-/// Instruction set chosen with `.cpu`.
+/// Instruction set chosen with `.cpu`, `!cpu` for ACME.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cpu {
     /// `_6502` (default) and `_6502NoIllegals`.
@@ -118,11 +119,14 @@ impl Cpu {
     }
 }
 
-/// Processor in force at `byte`: the last `.cpu` before it.
+/// Processor in force at `byte`: the last `.cpu` or `!cpu` before it.
 fn cpu_at(tokens: &[Token], text: &str, byte: usize) -> Cpu {
     let mut cpu = Cpu::Nmos;
     for t in tokens.iter().take_while(|t| t.range.end <= byte) {
-        if t.kind != TokenKind::Directive || !text[t.range.clone()].eq_ignore_ascii_case(".cpu") {
+        let word = &text[t.range.clone()];
+        if t.kind != TokenKind::Directive
+            || !(word.eq_ignore_ascii_case(".cpu") || word.eq_ignore_ascii_case("!cpu"))
+        {
             continue;
         }
         let name: String = text[t.range.end..]
@@ -132,8 +136,9 @@ fn cpu_at(tokens: &[Token], text: &str, byte: usize) -> Cpu {
             .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
             .collect();
         cpu = match name.to_ascii_lowercase().as_str() {
-            "_65c02" | "65c02" | "65ce02" | "r65c02" | "w65c02" | "65816" | "65el02" => Cpu::C02,
-            "dtv" | "65dtv02" => Cpu::Dtv,
+            "_65c02" | "65c02" | "65ce02" | "r65c02" | "w65c02" | "65816" | "65el02" | "4502"
+            | "m65" => Cpu::C02,
+            "dtv" | "65dtv02" | "c64dtv2" => Cpu::Dtv,
             _ => Cpu::Nmos,
         };
     }
@@ -202,6 +207,7 @@ pub fn topic_at(
     data: &HoverData,
 ) -> Option<Found> {
     let is_tass = language == Language::Tass;
+    let is_acme = language == Language::Acme;
     let token = tokens
         .iter()
         .find(|t| t.range.start <= byte && byte <= t.range.end && t.range.start < t.range.end)?;
@@ -212,11 +218,14 @@ pub fn topic_at(
             let cpu = cpu_at(tokens, text, token.range.start);
             let (manual, i) = data
                 .instruction(cpu, name)
-                .or_else(|| is_tass.then(|| data.instruction(cpu, &tass::usual_name(name)))?)?;
+                .or_else(|| is_tass.then(|| data.instruction(cpu, &tass::usual_name(name)))?)
+                .or_else(|| is_acme.then(|| data.instruction(cpu, acme::usual_name(name)?))?)?;
             Topic::Instr(manual, Box::new(i))
         }
         TokenKind::Directive => {
-            let name = if !is_tass && IMPORT_KINDS.contains(&word.to_ascii_lowercase().as_str()) {
+            let name = if language == Language::KickAss
+                && IMPORT_KINDS.contains(&word.to_ascii_lowercase().as_str())
+            {
                 ".import"
             } else {
                 word
@@ -224,7 +233,7 @@ pub fn topic_at(
             let (manual, k) = data.directive(language, name)?;
             Topic::Directive(manual, Box::new(k))
         }
-        TokenKind::Function if is_tass => {
+        TokenKind::Function if is_tass || is_acme => {
             let (manual, k) = data.directive(language, &format!("{word}()"))?;
             Topic::Directive(manual, Box::new(k))
         }
@@ -236,7 +245,19 @@ pub fn topic_at(
         true => line,
         false => line.split("//").next().unwrap_or(""),
     };
-    let operand = line.split(';').next().unwrap_or("").trim().to_string();
+    let mut operand = line.split(';').next().unwrap_or("").trim().to_string();
+    if is_acme {
+        // Another statement, or the end of the block. The size after the name
+        // is written as for 64tass.
+        operand.truncate(operand.find([':', '{', '}']).unwrap_or(operand.len()));
+        operand.truncate(operand.trim_end().len());
+        for (size, same) in [("+1", "@b"), ("+2", "@w")] {
+            if let Some(rest) = operand.strip_prefix(size) {
+                operand = format!("{same}{rest}");
+                break;
+            }
+        }
+    }
     Some(Found {
         range: token.range.clone(),
         word: word.to_string(),
@@ -663,6 +684,64 @@ mod tests {
             for f in tass::FUNCTIONS {
                 let found = data.directive(Language::Tass, &format!("{f}()"));
                 assert!(found.is_some(), "{f}()");
+            }
+        }
+    }
+
+    #[test]
+    fn help_of_an_acme_source() {
+        let mut data = sample_data();
+        let keywords: Keywords = toml::from_str(
+            "language = \"acme\"\n[[keyword]]\nname = \"!addr\"\nsummary = \"Block.\"\n\
+             [[keyword]]\nname = \"addr()\"\nsummary = \"Function.\"\n",
+        )
+        .unwrap();
+        data.directives.push(("acme-directives".into(), keywords));
+        let src = "!if 1 { lda+2 $20 : nop }\n!addr x = addr(1)\n!cpu 65c02\n bra start\n";
+        let at = |needle: &str| {
+            let byte = src.find(needle).unwrap() + 1;
+            let tokens = Language::Acme.tokenize(src);
+            topic_at(Language::Acme, &tokens, src, byte, &data)
+        };
+        let summary = |f: Option<Found>| match f?.topic {
+            Topic::Directive(_, k) => Some(k.summary),
+            Topic::Instr(..) => None,
+        };
+        assert_eq!(summary(at("!addr")).as_deref(), Some("Block."));
+        assert_eq!(summary(at("addr(")).as_deref(), Some("Function."));
+        let lda = at("lda").unwrap();
+        assert_eq!(guess_modes(&lda.operand, ""), [Abs, Rel]);
+        assert!(at("bra").is_some_and(|f| instr_name(&f) == Some(("65c02", "bra"))));
+    }
+
+    /// Every pseudo opcode, function and illegal instruction of ACME has help.
+    #[test]
+    fn every_acme_word_has_help() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/manuals");
+        let mut data = HoverData::default();
+        for pack in c64_docs::authored::build(&dir.join("6510")).unwrap_or_default() {
+            data.add(&pack);
+        }
+        if data.sets.is_empty() {
+            eprintln!("SKIPPED: no manual 6510 in {}", dir.display());
+        } else {
+            // `jam` stops the processor: the manual only mentions it.
+            for m in acme::ILLEGAL_MNEMONICS.iter().filter(|m| **m != "jam") {
+                let known = |name: &str| data.instruction(Cpu::Nmos, name).is_some();
+                assert!(known(m) || acme::usual_name(m).is_some_and(known), "{m}");
+            }
+        }
+        let Ok(packs) = c64_docs::authored::build(&dir.join("acme-directives")) else {
+            eprintln!("SKIPPED: no manual acme-directives in {}", dir.display());
+            return;
+        };
+        for pack in &packs {
+            let mut data = HoverData::default();
+            data.add(pack);
+            let words = acme::DIRECTIVES.iter().map(|d| format!("!{d}"));
+            for word in words.chain(acme::FUNCTIONS.iter().map(|f| format!("{f}()"))) {
+                let found = data.directive(Language::Acme, &word);
+                assert!(found.is_some_and(|(_, k)| k.name == word), "{word}");
             }
         }
     }

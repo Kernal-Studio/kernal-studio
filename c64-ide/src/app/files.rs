@@ -165,7 +165,11 @@ impl IdeApp {
             return Ok(Document::from_asset(asset));
         }
         let mut doc = Document::open(path)?;
-        doc.follow_project(self.project_machine(), self.project_assembler());
+        doc.follow_project(
+            self.project_machine(),
+            self.project_assembler(),
+            self.main_folder().as_deref(),
+        );
         doc.set_marks(crate::build_marks::of_file(&self.build_marks, path));
         doc.folding.restore(&doc.text, self.folds.of(path));
         Ok(doc)

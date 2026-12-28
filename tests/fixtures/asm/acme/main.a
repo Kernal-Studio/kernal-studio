@@ -1,0 +1,43 @@
+; Test program for ACME: included files, macros, loops, zones and moved code.
+!to "ignored.prg", cbm
+* = $0801
+	!word next, 10
+	!byte $9e, '0' + start DIV 1000, '0' + start DIV 100 % 10
+	!byte '0' + start DIV 10 % 10, '0' + start % 10, 0
+next	!word 0
+
+	!source "lib/macros.a"
+
+SCREEN = $0400
+MOVED = $c000
+start	ldx #0
+.loop	jsr draw_char
+	+border 5
+	inx
+	cpx #DRAWN
+	bne .loop
+	ldx #moved_end - moved
+-	lda stored - 1,x
+	sta MOVED - 1,x
+	dex
+	bne -
+	jmp moved
+
+	!src "lib/draw.a"
+
+stored
+	!pseudopc MOVED {
+moved	lda #7
+	+border 7
+done	jmp done
+moved_end
+	}
+!ifdef NTSC {
+speed	!byte 60
+} else {
+speed	!byte 50
+}
+!ifdef C128 { !byte 128 } else { !byte 64 }
+!for i, 0, 2 {
+	!byte i
+}

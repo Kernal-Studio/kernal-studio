@@ -32,7 +32,7 @@ pub fn address_at(
         .position(|t| t.kind == TokenKind::Number && t.range.start <= byte && byte <= t.range.end)
     else {
         return match language {
-            Language::KickAss | Language::Tass => name_at(tokens, text, byte, resolve),
+            l if l.is_assembly() => name_at(tokens, text, byte, resolve),
             _ => None,
         };
     };
@@ -44,7 +44,7 @@ pub fn address_at(
     let before = text[line_start..range.start].trim_end();
     let previous = previous(tokens, before, line_start);
     let is_address = match language {
-        Language::KickAss | Language::Tass => {
+        Language::KickAss | Language::Tass | Language::Acme => {
             // `#` announces a value, but `#<$0400` is about an address.
             !before.ends_with('#')
                 && (addr >= FIRST_OBVIOUS
@@ -79,7 +79,10 @@ fn name_at(
             .count();
     let end = byte + text[byte..].chars().take_while(|&c| in_name(c)).count();
     let name = &text[start..end];
-    if !name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
+    // After `@`, a local name of ACME.
+    if !name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        || text[..start].ends_with('@')
+    {
         return None;
     }
     // Words with another meaning: instruction, comment, string…
@@ -109,7 +112,8 @@ fn is_instruction(token: &Token) -> bool {
 }
 
 fn parse(literal: &str) -> Option<u16> {
-    if let Some(hex) = literal.strip_prefix('$') {
+    let hex = literal.strip_prefix('$');
+    if let Some(hex) = hex.or_else(|| literal.strip_prefix("0x")) {
         u16::from_str_radix(hex, 16).ok()
     } else if let Some(bin) = literal.strip_prefix('%') {
         u16::from_str_radix(bin, 2).ok()
