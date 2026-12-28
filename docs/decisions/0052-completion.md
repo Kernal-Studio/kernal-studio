@@ -16,7 +16,7 @@
   open tabs as they are shown and the other assembly files of the project. They are read when the
   list opens, and again only for the files that changed. The scopes of the assembler are followed.
 - **Only what the assembler of the project accepts** is suggested: fewer directives and no KickAss
-  function with KernalKompiler.
+  function with KernalKompiler; the directives, functions and macro calls of 64tass (decision 0056).
 - The explanation beside a word comes from the documentation packs (decision 0048), the value of a
   constant from its source.
 - **The word is inserted alone**, without parentheses nor space, as one undo step.

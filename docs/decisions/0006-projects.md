@@ -18,7 +18,7 @@
 
   A new kind of setting gets its own file (`c64-ide/src/project_dir.rs`).
 - **The project says which assembler to use, the machine says where it is.** The paths of Java
-  and KickAss stay in `c64.toml`.
+  KickAss and 64tass stay in `c64.toml`.
 - **New projects use KernalKompiler**, the built-in assembler (decision 0026). A project without
   `build.toml` uses KickAss.
 - **Settings absent from the project follow `c64.toml`**: video standard, SID model, control

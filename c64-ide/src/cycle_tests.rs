@@ -228,6 +228,53 @@ fn breakpoints_and_stepping_through_source() {
     assert_eq!(snap.cpu.x, 2);
 }
 
+/// Same with 64tass: a breakpoint in a macro of an included file, then steps
+/// back to the main file.
+#[test]
+fn breakpoints_and_stepping_with_64tass() {
+    let Some((cfg, tass)) = config()
+        .and_then(|c| Some((c.has_tass().then(|| c.tass())?, c)))
+        .map(|(t, c)| (c, t))
+    else {
+        eprintln!("SKIPPED: 64tass or ROMs not configured in c64.toml.");
+        return;
+    };
+    let tmp = TempDir::new();
+    let kind = crate::project::AssemblerKind::Tass;
+    let project = Project::create(&tmp.0, "Tass", ProjectKind::Assembler, kind).unwrap();
+    let main = project.main_path().unwrap();
+    let mut text = std::fs::read_to_string(&main).unwrap();
+    text = text.replacen("    rts", "loop\n    #flash 2\n    inx\n    jmp loop", 1);
+    let line_of = |text: &str, word: &str| text.lines().position(|l| l.contains(word)).unwrap() + 1;
+    let inx = line_of(&text, "inx") + 1;
+    std::fs::write(&main, format!(" .include \"lib.asm\"\n{text}")).unwrap();
+    let lib = project::create_file(&project.root, "lib.asm").unwrap();
+    std::fs::write(&lib, "flash .macro\n ldy #\\1\n inc $d020\n .endm\n").unwrap();
+
+    let build = tass
+        .assemble_with(&main, &project.root.join("build"), &[])
+        .unwrap();
+    assert!(build.success, "{}", build.log);
+    let debug = build.debug.clone().unwrap();
+    let mut bps = crate::breakpoints::Breakpoints::default();
+    bps.set_debug(build.debug.clone());
+    bps.toggle_line(&lib, 3);
+    let (roms, _) = cfg.load_roms();
+    let emu = Emulator::start(roms, || {});
+    emu.send(Command::SetBreakpoints(bps.break_map(&Default::default())));
+    emu.send(Command::RunPrg(std::fs::read(build.prg.unwrap()).unwrap()));
+    let at = |snap: &crate::emulator::Snapshot| {
+        let (f, l) = debug.location_of(snap.cpu.pc).unwrap();
+        (f.file_name().unwrap().to_string_lossy().into_owned(), l)
+    };
+    let snap = wait_stop(&emu, 0);
+    assert_eq!(at(&snap), ("lib.asm".into(), 3));
+    assert_eq!(snap.cpu.y, 2);
+    emu.send(Command::StepOver);
+    let snap = wait_stop(&emu, snap.stop_id);
+    assert_eq!(at(&snap), ("main.asm".into(), inx));
+}
+
 /// On a built program, the disassembly and the
 /// memory view show the symbols of the `.sym` file, and "Go to" accepts a
 /// label.
@@ -852,6 +899,38 @@ fn generated_sources_build_with_both_assemblers() {
 
     let ours = c64_toolchain::builtin::assemble(&main, &root.join("a")).unwrap();
     assert!(ours.success, "{}", ours.log);
+    let read = |b: c64_toolchain::BuildOutput| std::fs::read(b.prg.unwrap()).unwrap();
+    let ours = read(ours);
+
+    // The same in the syntax of 64tass, after its own main program.
+    let config_found = Config::load(Path::new("")).unwrap_or_default();
+    if config_found.has_tass() {
+        use crate::project::AssemblerKind::Tass;
+        let other = Project::create(&tmp.0, "Tass", ProjectKind::Assembler, Tass).unwrap();
+        for name in ["player", "letters", "tune", "both", "title"] {
+            let text = std::fs::read_to_string(root.join(name).with_extension("asm")).unwrap();
+            let text = crate::assets::source_for(Tass, text);
+            std::fs::write(other.root.join(name).with_extension("asm"), text).unwrap();
+        }
+        let main = other.main_path().unwrap();
+        let mut text = std::fs::read_to_string(&main).unwrap();
+        text = text.replacen("\nstart\n", "\n* = $0810\nstart\n", 1);
+        text.push_str(
+            " .include \"player.asm\"\n* = $2800\n .include \"letters.asm\"\n\
+             \x20.include \"tune.asm\"\n .include \"both.asm\"\n* = $6000\n\
+             \x20.include \"title.asm\"\n",
+        );
+        std::fs::write(&main, text).unwrap();
+        let tass = config_found.tass();
+        let build = tass
+            .assemble_with(&main, &other.root.join("a"), &[])
+            .unwrap();
+        assert!(build.success, "{}", build.log);
+        assert!(read(build) == ours, "64tass gives other bytes");
+    } else {
+        eprintln!("SKIPPED: no 64tass.");
+    }
+
     let Some(cfg) = config() else {
         eprintln!("SKIPPED: KickAss or ROMs not configured in c64.toml.");
         return;
@@ -862,8 +941,7 @@ fn generated_sources_build_with_both_assemblers() {
         .assemble(&main, &root.join("b"))
         .unwrap();
     assert!(theirs.success, "{}", theirs.log);
-    let read = |b: c64_toolchain::BuildOutput| std::fs::read(b.prg.unwrap()).unwrap();
-    assert_eq!(read(ours), read(theirs));
+    assert_eq!(ours, read(theirs));
 }
 
 #[test]

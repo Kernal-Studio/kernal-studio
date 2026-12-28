@@ -223,6 +223,31 @@ impl IdeApp {
         }
     }
 
+    /// Comments the selected lines of the active source, or removes the
+    /// comment.
+    pub(super) fn toggle_comment(&mut self, ctx: &egui::Context) {
+        use egui::text::{CCursor, CCursorRange};
+        let Some(i) = self.active_text() else {
+            return;
+        };
+        let Some(mark) = self.docs[i].language.line_comment() else {
+            return;
+        };
+        let mut new = self.docs[i].text.clone();
+        let selection = self.editor_range(ctx);
+        let (start, end) = crate::indent::toggle_comment(&mut new, selection, mark);
+        if new == self.docs[i].text {
+            return;
+        }
+        self.replace_text(ctx, i, new, end);
+        let id = self.text_id(i);
+        if let Some(mut state) = egui::text_edit::TextEditState::load(ctx, id) {
+            let range = CCursorRange::two(CCursor::new(start), CCursor::new(end));
+            state.cursor.set_char_range(Some(range));
+            state.store(ctx, id);
+        }
+    }
+
     /// Changes the text of a document in one step of its undo history.
     pub(super) fn replace_text(
         &mut self,

@@ -1,4 +1,4 @@
-//! Local configuration `c64.toml`: paths of the ROMs, KickAss and tests.
+//! Local configuration `c64.toml`: paths of the ROMs, KickAss, 64tass and tests.
 
 use c64_docs::model::Target;
 use std::path::{Path, PathBuf};
@@ -39,6 +39,12 @@ pub struct RomPaths {
 pub struct KickAssPaths {
     pub jar: Option<PathBuf>,
     pub java: Option<PathBuf>,
+}
+
+/// Section `[64tass]`: the program (`64tass` of the PATH by default).
+#[derive(Debug, Default, Clone, Deserialize)]
+pub struct TassPaths {
+    pub program: Option<PathBuf>,
 }
 
 /// Section `[ide]`: state of the IDE kept from one session to the next.
@@ -227,6 +233,8 @@ pub struct Config {
     pub roms: RomPaths,
     #[serde(default)]
     pub kickass: KickAssPaths,
+    #[serde(default, rename = "64tass")]
+    pub tass: TassPaths,
     #[serde(default)]
     pub ide: IdeState,
     #[serde(default)]
@@ -358,6 +366,17 @@ impl Config {
         })
     }
 
+    /// Is there a program to run for 64tass?
+    pub fn has_tass(&self) -> bool {
+        let program = self.tass().program;
+        program.is_file() || find_program(&program.to_string_lossy()).is_some()
+    }
+
+    /// 64tass as configured, or the one of the PATH.
+    pub fn tass(&self) -> c64_toolchain::tass::Tass {
+        c64_toolchain::tass::Tass::new(tass_program(self.tass.program.as_deref()))
+    }
+
     /// Loads the configured ROMs. Errors (missing file, wrong size) are
     /// returned one by one; valid ROMs are kept.
     pub fn load_roms(&self) -> (c64_core::Roms, Vec<String>) {
@@ -461,6 +480,14 @@ impl Config {
     }
 }
 
+/// Program to run for 64tass: the one set, or that of the PATH.
+fn tass_program(set: Option<&Path>) -> PathBuf {
+    let name = c64_toolchain::tass::PROGRAM;
+    set.map(Path::to_path_buf)
+        .or_else(|| find_program(name))
+        .unwrap_or_else(|| PathBuf::from(name))
+}
+
 /// Kind of a path setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PathKind {
@@ -535,6 +562,13 @@ pub const GROUPS: &[(&str, &[Field])] = &[
                 label: "Java",
                 help: tr_noop!("if empty: java command of the system"),
                 kind: PathKind::Program("java"),
+            },
+            Field {
+                section: "64tass",
+                key: "program",
+                label: "64tass",
+                help: tr_noop!("if empty: 64tass command of the system; recommended version: 1.60"),
+                kind: PathKind::Program(c64_toolchain::tass::PROGRAM),
             },
         ],
     ),
@@ -859,6 +893,13 @@ pub fn probe_tools(values: &[String]) -> Vec<(&'static str, Result<String, Strin
             c64_toolchain::KickAss::new(jar).with_java(&java).version()
         },
     ));
+    // Installed by those who use it: nothing to say about it otherwise.
+    let set = Some(get("program")).filter(|p| !p.is_empty());
+    let tass = c64_toolchain::tass::PROGRAM;
+    if set.is_some() || find_program(tass).is_some() {
+        let program = tass_program(set.as_deref().map(Path::new));
+        out.push((tass, c64_toolchain::tass::Tass::new(program).version()));
+    }
     let vice = match get("vice") {
         v if v.is_empty() => find_program("x64sc"),
         v => Some(PathBuf::from(v)),

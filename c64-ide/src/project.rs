@@ -55,6 +55,9 @@ pub enum AssemblerKind {
     /// built-in assembler existed.
     #[default]
     KickAss,
+    /// 64tass, installed by the user (decision 0056).
+    #[serde(rename = "64tass")]
+    Tass,
 }
 
 /// Content of `.c64/build.toml`.
@@ -62,6 +65,9 @@ pub enum AssemblerKind {
 pub struct BuildSettings {
     #[serde(default)]
     pub assembler: AssemblerKind,
+    /// 64tass: `Start` and `start` are two names. Off as in 64tass itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub case_sensitive: bool,
     /// Media made next to the PRG, to distribute the program (decision
     /// 0028): D64 disk, TAP tape, CRT cartridge.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -73,7 +79,7 @@ pub struct BuildSettings {
 }
 
 /// Keys of `build.toml` that are left out when they are off.
-const OPTIONAL_BUILD_KEYS: &[&str] = &["disk", "tape", "cartridge"];
+const OPTIONAL_BUILD_KEYS: &[&str] = &["case_sensitive", "disk", "tape", "cartridge"];
 
 impl BuildSettings {
     /// Media to make for a program of `machine`.
@@ -112,6 +118,7 @@ fn asm_template(assembler: AssemblerKind, width: usize) -> String {
     match assembler {
         AssemblerKind::KernalKompiler => builtin_template(width),
         AssemblerKind::KickAss => kickass_template(width),
+        AssemblerKind::Tass => tass_template(width),
     }
 }
 
@@ -163,6 +170,29 @@ fn kickass_template(width: usize) -> String {
         width,
     );
     format!("{header}{body}")
+}
+
+/// 64tass computes the address in the BASIC line, and labels need no colon.
+fn tass_template(width: usize) -> String {
+    let block = |lines| crate::indent::code_block_with(lines, width, ";");
+    let stub = block(&[
+        ("!* = $0801", ""),
+        (".word next, 10", "next BASIC line, line number"),
+        (".null $9e, format(\"%d\", start)", "SYS and the address"),
+        ("!next", ""),
+        (".word 0", "end of the BASIC program"),
+    ]);
+    let program = block(&[
+        ("!start", ""),
+        ("lda #0", "black"),
+        ("sta $d020", "border colour"),
+        ("sta $d021", "background colour"),
+        ("rts", ""),
+    ]);
+    format!(
+        "; Main program\n; The BASIC stub (10 SYS start) lets RUN start the program.\n\n\
+         {stub}\n{program}"
+    )
 }
 
 const BASIC_TEMPLATE: &str = "10 PRINT \"HELLO C64\"\n20 GOTO 10\n";
@@ -654,6 +684,23 @@ pub(crate) mod tests {
             prg[2 + 0x0f..],
             [0xa9, 0, 0x8d, 0x20, 0xd0, 0x8d, 0x21, 0xd0, 0x60]
         );
+    }
+
+    #[test]
+    fn project_built_with_64tass() {
+        let tmp = TempDir::new();
+        let mut project =
+            Project::create(&tmp.0, "Demo", ProjectKind::Assembler, AssemblerKind::Tass).unwrap();
+        let file = project_dir::file(&project.root, project_dir::BUILD);
+        let text = || fs::read_to_string(&file).unwrap();
+        assert!(text().contains("assembler = \"64tass\""), "{}", text());
+        assert!(!text().contains("case_sensitive"));
+        project.build.case_sensitive = true;
+        project.save_build().unwrap();
+        assert_eq!(Project::open(&project.root).unwrap().build, project.build);
+        let main = fs::read_to_string(project.main_path().unwrap()).unwrap();
+        assert!(main.contains("\nstart\n") && main.contains("   ; border colour"));
+        assert!(!main.contains("//"), "{main}");
     }
 
     #[test]

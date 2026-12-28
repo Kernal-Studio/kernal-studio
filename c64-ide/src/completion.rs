@@ -7,7 +7,7 @@ use c64_i18n::tr;
 use egui::{Event, Key, Ui, vec2};
 
 use crate::help_topic::HoverData;
-use crate::highlight::{Language, Token, TokenKind, basic, kickass};
+use crate::highlight::{Language, Token, TokenKind, basic, kickass, tass};
 use crate::source_symbols::{Name, NameKind, scope_at};
 
 /// Letters typed before the list opens by itself.
@@ -86,10 +86,10 @@ pub fn find(place: &Place, asked: bool) -> Option<Found> {
     if end > byte && !asked {
         return None;
     }
-    let (start, words, least) = if place.language == Language::KickAss {
-        assembly(place)?
-    } else {
-        basic_words(place)
+    let (start, words, least) = match place.language {
+        Language::KickAss => assembly(place)?,
+        Language::Tass => tass_words(place)?,
+        _ => basic_words(place),
     };
     let typed = &text[start..byte];
     if !asked && typed.chars().count() < least {
@@ -146,8 +146,18 @@ fn in_text(place: &Place) -> bool {
         .any(|t| {
             let word = &place.text[t.range.clone()];
             let closed = match t.kind {
+                // The block of a `.comment`.
+                TokenKind::Comment if place.language == Language::Tass => {
+                    let word = word.to_ascii_lowercase();
+                    word.starts_with('.')
+                        && (word.ends_with(".endc") || word.ends_with(".endcomment"))
+                }
                 TokenKind::Comment => {
                     word.starts_with("/*") && word.len() > 3 && word.ends_with("*/")
+                }
+                TokenKind::String if place.language == Language::Tass => {
+                    let quoted = word.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+                    quoted.len() > 1 && quoted.ends_with(&quoted[..1])
                 }
                 TokenKind::String => {
                     let quoted = word.trim_start_matches('@');
@@ -328,7 +338,11 @@ fn assembly(place: &Place) -> Option<Words> {
             };
             words.extend(all.iter().map(|w| Proposal {
                 label: format!(".{w}"),
-                ..word(w, detail(place.hover.title(w, true)), GROUP_NAME)
+                ..word(
+                    w,
+                    detail(place.hover.title(place.language, w, true)),
+                    GROUP_NAME,
+                )
             }));
         } else {
             add_names(place, from, Some(path), &mut words, |_| true);
@@ -348,7 +362,11 @@ fn assembly(place: &Place) -> Option<Words> {
         Spot::Statement => {
             let mut add = |list: &[&str], group| {
                 for w in list {
-                    words.push(word(w, detail(place.hover.title(w, false)), group));
+                    words.push(word(
+                        w,
+                        detail(place.hover.title(place.language, w, false)),
+                        group,
+                    ));
                 }
             };
             add(kickass::MNEMONICS, GROUP_WORD);
@@ -381,6 +399,129 @@ fn assembly(place: &Place) -> Option<Words> {
     Some((start, words, MIN_LETTERS))
 }
 
+/// Where the word that starts at `word` is in a line of a 64tass source.
+fn tass_spot(place: &Place, line_start: usize, word: usize) -> Spot {
+    let text = place.text;
+    // At the start of a line, a new label.
+    if word == line_start {
+        return Spot::Nothing;
+    }
+    let mut spot = Spot::Statement;
+    let mut at = line_start;
+    let blank = |r: Range<usize>| text.get(r).is_none_or(|s| s.trim().is_empty());
+    let first = place.tokens.partition_point(|t| t.range.end <= line_start);
+    let before = place.tokens[first..].iter();
+    for t in before.take_while(|t| t.range.end <= word) {
+        if !blank(at..t.range.start) {
+            spot = Spot::Operand;
+        }
+        at = t.range.end;
+        let sign = &text[t.range.clone()];
+        spot = match t.kind {
+            // The end of a `.comment` block.
+            TokenKind::Comment => return Spot::Nothing,
+            TokenKind::Label | TokenKind::MultiLabel if spot == Spot::Statement => continue,
+            TokenKind::Operator if sign == ":" && spot == Spot::Statement => continue,
+            TokenKind::Directive => {
+                // The names of the parameters.
+                let new = [".macro", ".segment", ".function", ".sfunction"];
+                if new.iter().any(|d| sign.eq_ignore_ascii_case(d)) {
+                    return Spot::Nothing;
+                }
+                Spot::Operand
+            }
+            _ => Spot::Operand,
+        };
+    }
+    if blank(at..word) { spot } else { Spot::Operand }
+}
+
+/// [`assembly`] in a 64tass source.
+fn tass_words(place: &Place) -> Option<Words> {
+    let (text, byte) = (place.text, place.byte);
+    let start = word_start(text, byte);
+    let line_start = text[..start].rfind('\n').map_or(0, |at| at + 1);
+    let before = &text[line_start..start];
+    let mut words = Vec::new();
+    // A number, `$ff`, the parameter `\name`: not a word.
+    if text[start..byte].starts_with(|c: char| c.is_ascii_digit())
+        || before.ends_with(['$', '%', '\\'])
+    {
+        return None;
+    }
+    let is_macro = |k| matches!(k, NameKind::Macro);
+    // `#name` calls a macro.
+    if before.ends_with('#') {
+        let at = start - 1;
+        let first = blank_or_label(place, line_start, at);
+        if first {
+            add_names(place, start, None, &mut words, is_macro);
+            return Some((start, words, 0));
+        }
+    }
+    if let Some(owner) = before.strip_suffix('.') {
+        if owner.ends_with([')', ']']) {
+            return None;
+        }
+        let owner_end = line_start + owner.len();
+        let from = text[..owner_end]
+            .char_indices()
+            .rev()
+            .take_while(|(_, c)| is_word(*c) || *c == '.')
+            .last()
+            .map_or(owner_end, |(at, _)| at);
+        let path = &text[from..owner_end];
+        if path.is_empty() {
+            words.extend(tass::DIRECTIVES.iter().map(|w| {
+                let title = place.hover.title(place.language, &format!(".{w}"), true);
+                Proposal {
+                    label: format!(".{w}"),
+                    ..word(w, detail(title), GROUP_NAME)
+                }
+            }));
+        } else {
+            add_names(place, from, Some(path), &mut words, |_| true);
+        }
+        return Some((start, words, 0));
+    }
+    match tass_spot(place, line_start, start) {
+        Spot::Nothing | Spot::ImportKind => return None,
+        Spot::Statement => {
+            let other_cpu = crate::help_topic::other_cpu_at(place.tokens, text, byte);
+            let (more, group) = if other_cpu {
+                (kickass::OTHER_CPU_MNEMONICS, GROUP_WORD)
+            } else {
+                (kickass::ILLEGAL_MNEMONICS, GROUP_RARE)
+            };
+            for (list, group) in [(kickass::MNEMONICS, GROUP_WORD), (more, group)] {
+                words.extend(list.iter().map(|w| {
+                    let title = place.hover.title(place.language, w, false);
+                    word(w, detail(title), group)
+                }));
+            }
+            add_names(place, start, None, &mut words, |k| {
+                is_macro(k) || k == NameKind::Namespace
+            });
+        }
+        Spot::Operand => {
+            add_names(place, start, None, &mut words, |k| !is_macro(k));
+            for (list, what) in [
+                (tass::FUNCTIONS, tr!("function")),
+                (tass::CONSTANTS, tr!("constant")),
+            ] {
+                let new = |w: &&str| word(w, what.to_owned(), GROUP_RARE);
+                words.extend(list.iter().map(new));
+            }
+        }
+    }
+    Some((start, words, MIN_LETTERS))
+}
+
+/// Is `at` where a statement starts, after a label at most?
+fn blank_or_label(place: &Place, line_start: usize, at: usize) -> bool {
+    at == line_start || tass_spot(place, line_start, at) == Spot::Statement
+}
+
 /// Explanation of a word, on one short line.
 fn detail(text: Option<&str>) -> String {
     let text = text.unwrap_or("").lines().next().unwrap_or("");
@@ -401,9 +542,9 @@ fn add_names(
     out: &mut Vec<Proposal>,
     wanted: impl Fn(NameKind) -> bool,
 ) {
-    let scope = scope_at(place.tokens, place.text, at);
+    let scope = scope_at(place.language, place.tokens, place.text, at);
     let path: Vec<&str> = path.map_or(Vec::new(), |p| p.split('.').collect());
-    let own = crate::source_symbols::names(place.tokens, place.text);
+    let own = crate::source_symbols::names(place.language, place.tokens, place.text);
     let files = std::iter::once((None, own.as_slice()))
         .chain(place.others.iter().map(|o| (Some(o.file), o.names)));
     // The innermost scope that has the name is the one meant.
@@ -765,7 +906,7 @@ mod tests {
         let tokens = language.tokenize(&text);
         let names: Vec<Vec<Name>> = others
             .iter()
-            .map(|t| names(&language.tokenize(t), t))
+            .map(|t| names(language, &language.tokenize(t), t))
             .collect();
         let others: Vec<OtherFile> = names
             .iter()
@@ -790,6 +931,41 @@ mod tests {
 
     fn asm(text: &str) -> Vec<String> {
         at(Language::KickAss, false, text, &[], false)
+    }
+
+    #[test]
+    fn words_of_a_64tass_source() {
+        let tass = |text: &str| at(Language::Tass, false, text, &[], false);
+        assert_eq!(tass("  ld|"), ["lda", "ldx", "ldy", "lds"]);
+        assert_eq!(tass("loop: in|"), ["inc", "inx", "iny", "ins"]);
+        assert_eq!(tass("loop  in|"), ["inc", "inx", "iny", "ins"]);
+        assert_eq!(
+            tass(" .cpu \"65c02\"\n  st|"),
+            ["sta", "stp", "stx", "sty", "stz"]
+        );
+        assert_eq!(tass("sub .pro|"), [".proc", ".proff", ".pron", ".endproc"]);
+        assert_eq!(tass("  .INCL|"), [".include", ".binclude"]);
+        assert!(tass("  .byte sin|").contains(&"sinh".to_owned()));
+        let macros = "wait .macro\n .endm\nWIDTH = 40\nwide = 1\n";
+        assert_eq!(tass(&format!("{macros} #|")), ["wait"]);
+        assert_eq!(tass(&format!("{macros}x #w|")), ["wait"]);
+        assert_eq!(tass(&format!("{macros} lda #wi|")), ["wide", "WIDTH"]);
+        let local = "start nop\n_loop dex\n";
+        assert_eq!(tass(&format!("{local} bne _l|")), ["_loop"]);
+        assert_eq!(tass(&format!("{local}other nop\n bne start.|")), ["_loop"]);
+        assert!(tass(&format!("{local}other nop\n bne _l|")).is_empty());
+        for text in [
+            "ld|",
+            "  ; ld|",
+            "  .comment\n ld|",
+            "  .text 'ld|",
+            "  .text \"ld|",
+            "  lda $ad|",
+            "m .macro in|",
+            "m .macro\n lda #\\in|",
+        ] {
+            assert!(tass(text).is_empty(), "{text}");
+        }
     }
 
     #[test]

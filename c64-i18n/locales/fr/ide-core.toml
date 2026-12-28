@@ -55,6 +55,10 @@
 "Main file:" = "Fichier principal :"
 "Built-in assembler, no installation required. Subset of the KickAss syntax." = "Assembleur intégré, sans installation. Sous-ensemble de la syntaxe de KickAss."
 "Macros, loops, scripts… Requires Java and KickAss.jar." = "Macros, boucles, scripts… Nécessite Java et KickAss.jar."
+"Turbo Assembler syntax, macros, scopes, sections. Requires the program 64tass." = "Syntaxe de Turbo Assembler, macros, portées, sections. Nécessite le programme 64tass."
+"64tass is not found: see File ▸ Settings ▸ Tools ▸ Assembler." = "64tass est introuvable : voir Fichier ▸ Paramètres ▸ Outils ▸ Assembleur."
+"Case-sensitive names" = "Distinguer majuscules et minuscules dans les noms"
+"Loop and LOOP are two names. Instructions and directives are then written in lower case." = "Loop et LOOP sont deux noms. Les instructions et les directives s'écrivent alors en minuscules."
 "KickAss is not configured: see File ▸ Settings ▸ Tools ▸ Assembler." = "KickAss n'est pas configuré : voir Fichier ▸ Paramètres ▸ Outils ▸ Assembleur."
 "{error} The built-in assembler, KernalKompiler, can be selected in Project ▸ Project settings." = "{error} L'assembleur intégré, KernalKompiler, peut être choisi dans Projet ▸ Paramètres du projet."
 
@@ -168,6 +172,7 @@
 "pseudocommand" = "pseudo-commande"
 "namespace" = "espace de noms"
 "Suggest words" = "Proposer des mots"
+"Comment or uncomment lines" = "Commenter ou décommenter les lignes"
 "Go to definition" = "Aller à la définition"
 "Shortcut in the editor: Ctrl+click on a name" = "Raccourci dans l'éditeur : Ctrl+clic sur un nom"
 "Go back" = "Revenir en arrière"

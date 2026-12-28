@@ -19,7 +19,7 @@ pub struct AddressLink {
 }
 
 /// Address written at the byte `byte` (bounds included). `resolve` gives the
-/// value of a name of the KickAss source.
+/// value of a name of the assembly source.
 pub fn address_at(
     language: Language,
     tokens: &[Token],
@@ -32,7 +32,7 @@ pub fn address_at(
         .position(|t| t.kind == TokenKind::Number && t.range.start <= byte && byte <= t.range.end)
     else {
         return match language {
-            Language::KickAss => name_at(tokens, text, byte, resolve),
+            Language::KickAss | Language::Tass => name_at(tokens, text, byte, resolve),
             _ => None,
         };
     };
@@ -44,7 +44,7 @@ pub fn address_at(
     let before = text[line_start..range.start].trim_end();
     let previous = previous(tokens, before, line_start);
     let is_address = match language {
-        Language::KickAss => {
+        Language::KickAss | Language::Tass => {
             // `#` announces a value, but `#<$0400` is about an address.
             !before.ends_with('#')
                 && (addr >= FIRST_OBVIOUS

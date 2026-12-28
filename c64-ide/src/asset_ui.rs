@@ -26,6 +26,7 @@ use crate::document::{Stamp, stamp};
 use crate::icons::{Symbol, tool_arrow, tool_button, tool_menu};
 use crate::music_ui::{MusicEditor, SidViewer};
 use crate::pixel_tool::{Edit, PixelTool};
+use crate::project::AssemblerKind;
 
 /// Undo steps kept per editor.
 const UNDO_LIMIT: usize = 100;
@@ -103,6 +104,8 @@ pub struct AssetEditor {
     disk: Option<(Stamp, u64)>,
     /// A file to open in a tab, asked for by the editor.
     pub open: Option<PathBuf>,
+    /// Assembler of the project: syntax of the exported source.
+    pub assembler: AssemblerKind,
 }
 
 /// State of a file, to know later whether it changed.
@@ -141,6 +144,7 @@ impl AssetEditor {
                 revision: 0,
                 disk,
                 open: None,
+                assembler: AssemblerKind::default(),
             });
         }
         let editor = if extension == Some(music::EXTENSION) {
@@ -186,6 +190,7 @@ impl AssetEditor {
             revision: 0,
             disk,
             open: None,
+            assembler: AssemblerKind::default(),
         };
         if empty {
             w.save()?;
@@ -386,6 +391,7 @@ impl AssetEditor {
             Editor::Music(e) => (e.music.to_asm(&name), e.music.to_bin()?),
             Editor::Sid(_) => return Ok(String::new()),
         };
+        let asm = crate::assets::source_for(self.assembler, asm);
         write_generated_asm(&asm_path, &asm)?;
         crate::assets::write_file(&bin_path, &bin)?;
         Ok(tr!("Exported {name}.asm and {name}.bin", name = name))
@@ -454,6 +460,10 @@ impl AssetEditor {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
+        let export_name = ExportName {
+            import: crate::assets::import_line(self.assembler, &export_name),
+            file: export_name,
+        };
         let step = context.keyboard.then(|| step_requested(ui)).flatten();
         // One scroll position and one set of widgets per file.
         let action = egui::ScrollArea::both()
@@ -947,12 +957,18 @@ pub(crate) fn pick_import(title: &str, binary: &[&str]) -> Option<Result<Importe
     })
 }
 
+/// Name of the exported source, and the line that uses it in another.
+pub(crate) struct ExportName {
+    file: String,
+    import: String,
+}
+
 /// End of a tool row: export on save, export now, line to import.
-pub(crate) fn export_tools(ui: &mut Ui, auto: &mut bool, export_name: &str) -> EditorAction {
+pub(crate) fn export_tools(ui: &mut Ui, auto: &mut bool, export_name: &ExportName) -> EditorAction {
     let mut action = EditorAction::None;
     let hint = tr!(
         "Updates {name} and the .bin file on every change",
-        name = export_name
+        name = export_name.file
     );
     let name = tr!("Export on save");
     if tool_button(ui, Symbol::ExportAuto, true, *auto, name, &hint).clicked() {
@@ -961,13 +977,13 @@ pub(crate) fn export_tools(ui: &mut Ui, auto: &mut bool, export_name: &str) -> E
     }
     let hint = tr!(
         "{name} (assembly source) and .bin (binary data)",
-        name = export_name
+        name = export_name.file
     );
     let name = tr!("Export .asm and .bin");
     if tool_button(ui, Symbol::Export, true, false, name, &hint).clicked() {
         action = EditorAction::Export;
     }
-    let line = format!("#import \"{export_name}\"");
+    let line = &export_name.import;
     let hint = format!(
         "{line}\n{}",
         tr!("Line to add to a source file to use the export")
@@ -975,7 +991,7 @@ pub(crate) fn export_tools(ui: &mut Ui, auto: &mut bool, export_name: &str) -> E
     let name = tr!("Copy the import line");
     if tool_button(ui, Symbol::ImportLine, true, false, name, &hint).clicked() {
         action = EditorAction::Message(tr!("Copied: {line}", line = line), false);
-        ui.ctx().copy_text(line);
+        ui.ctx().copy_text(line.clone());
     }
     action
 }
@@ -1038,7 +1054,7 @@ impl SpriteEditor {
     fn ui(
         &mut self,
         ui: &mut Ui,
-        export_name: &str,
+        export_name: &ExportName,
         step: Option<Step>,
         keyboard: bool,
     ) -> EditorAction {
@@ -1135,7 +1151,7 @@ impl SpriteEditor {
     }
 
     /// Every command of the editor, as pictures: the grid keeps the room.
-    fn tool_row(&mut self, ui: &mut Ui, export_name: &str, keyboard: bool) -> EditorAction {
+    fn tool_row(&mut self, ui: &mut Ui, export_name: &ExportName, keyboard: bool) -> EditorAction {
         let mut action = EditorAction::None;
         let set = |a: EditorAction, action: &mut EditorAction| {
             if !matches!(a, EditorAction::None) {
@@ -1576,7 +1592,7 @@ impl FontEditor {
         &mut self,
         ui: &mut Ui,
         chargen: Option<&[u8]>,
-        export_name: &str,
+        export_name: &ExportName,
         step: Option<Step>,
         keyboard: bool,
     ) -> EditorAction {
@@ -1721,7 +1737,7 @@ impl FontEditor {
         &mut self,
         ui: &mut Ui,
         has_chargen: bool,
-        export_name: &str,
+        export_name: &ExportName,
         keyboard: bool,
     ) -> EditorAction {
         let mut action = EditorAction::None;

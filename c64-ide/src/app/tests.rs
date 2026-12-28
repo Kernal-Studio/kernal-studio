@@ -536,6 +536,62 @@ fn the_definition_opens_and_going_back_returns() {
     assert_eq!(ide.app.cursor.map(|c| c.0), Some(4));
 }
 
+/// The syntax of the open files and of the exported sources is that of the
+/// assembler chosen (decision 0056).
+#[test]
+fn another_assembler_changes_the_syntax_everywhere() {
+    use crate::highlight::Language;
+    let tmp = TempDir::new();
+    let mut ide = Ide::with_project(&tmp);
+    let root = ide.root.clone();
+    let main = ide.open("main.asm");
+    assert_eq!(ide.app.docs[main].language, Language::KickAss);
+    for (name, export) in [("a.sprites", true), ("b.sprites", false)] {
+        let path = crate::project::create_file(&root, name).unwrap();
+        if export {
+            ide.app.export_asset(&path).unwrap();
+        }
+    }
+    ide.app.refresh_tree();
+    let exported = root.join("a.sprites.asm");
+    let kernal = fs::read_to_string(&exported).unwrap();
+    assert!(kernal.starts_with("// Generated"), "{kernal}");
+
+    let mut choose = |assembler| {
+        let project = ide.app.project.as_mut().unwrap();
+        project.build.assembler = assembler;
+        ide.app.convert_exports();
+        ide.frames(3);
+        ide.app.docs[main].language
+    };
+    assert_eq!(choose(AssemblerKind::Tass), Language::Tass);
+    assert!(
+        fs::read_to_string(&exported)
+            .unwrap()
+            .starts_with("; Generated")
+    );
+    assert!(!root.join("b.sprites.asm").exists(), "never exported");
+    assert_eq!(choose(AssemblerKind::KickAss), Language::KickAss);
+    assert_eq!(fs::read_to_string(&exported).unwrap(), kernal);
+}
+
+#[test]
+fn lines_are_commented_in_the_language_of_the_file() {
+    let tmp = TempDir::new();
+    let mut ide = Ide::with_project(&tmp);
+    ide.cursor_at("main.asm", 3, 2);
+    ide.press(SC_COMMENT);
+    let text = |ide: &Ide| ide.app.docs[ide.app.active_text().unwrap()].text.clone();
+    assert_eq!(text(&ide), MAIN.replace("\tlda", "\t// lda"));
+    ide.choose("Edit", "Comment or uncomment lines");
+    assert_eq!(text(&ide), MAIN);
+    let project = ide.app.project.as_mut().unwrap();
+    project.build.assembler = AssemblerKind::Tass;
+    ide.frames(2);
+    ide.press(SC_COMMENT);
+    assert_eq!(text(&ide), MAIN.replace("\tlda", "\t; lda"));
+}
+
 #[test]
 fn a_crashed_emulator_starts_again_with_its_settings() {
     let tmp = TempDir::new();

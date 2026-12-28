@@ -18,30 +18,35 @@ enum Version {
 /// file changes.
 #[derive(Default)]
 pub(super) struct ProjectNames {
+    /// Language of the files when they were read.
+    language: Option<Language>,
     files: Vec<(PathBuf, Version, Vec<Name>)>,
 }
 
 impl ProjectNames {
     /// Follows the open tabs and the files of the tree, except `current`.
-    fn update(&mut self, docs: &[Document], current: &Path, tree: &[TreeNode]) {
+    fn update(&mut self, docs: &[Document], current: &Path, tree: &[TreeNode], language: Language) {
+        if self.language.replace(language) != Some(language) {
+            self.files.clear();
+        }
         fn paths(nodes: &[TreeNode], out: &mut Vec<PathBuf>) {
             for node in nodes {
                 match &node.children {
                     Some(children) => paths(children, out),
-                    None if Language::from_path(&node.path) == Language::KickAss => {
+                    None if Language::from_path(&node.path).is_assembly() => {
                         out.push(node.path.clone());
                     }
                     None => {}
                 }
             }
         }
-        let read = |text: &str| names(&Language::KickAss.tokenize(text), text);
+        let read = |text: &str| names(language, &language.tokenize(text), text);
         let mut known: HashMap<PathBuf, (Version, Vec<Name>)> = std::mem::take(&mut self.files)
             .into_iter()
             .map(|(path, version, names)| (path, (version, names)))
             .collect();
         let mut wanted = Vec::new();
-        let open = |d: &&Document| d.language == Language::KickAss && d.path != current;
+        let open = |d: &&Document| d.language.is_assembly() && d.path != current;
         wanted.extend(docs.iter().filter(open).map(|d| d.path.clone()));
         let first_closed = wanted.len();
         paths(tree, &mut wanted);
@@ -118,7 +123,9 @@ impl IdeApp {
         if wanted && let Some(byte) = cursor {
             if !self.completion.is_open() {
                 let current = self.docs[i].path.clone();
-                self.project_names.update(&self.docs, &current, &self.tree);
+                let language = self.docs[i].language;
+                self.project_names
+                    .update(&self.docs, &current, &self.tree, language);
             }
             let builtin = self
                 .project

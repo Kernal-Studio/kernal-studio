@@ -11,7 +11,7 @@ assembly.
 |--------|---------|
 | `c64-core/` | The machines: CPU, memory, VIC-II, CIA, SID, TED, VDC, drives, datasette, cartridges, snapshots |
 | `c64-debug/` | Disassembler, symbols, expressions, watches |
-| `c64-toolchain/` | KernalKompiler, Kick Assembler as a subprocess, BASIC tokenizer and checker, disk, tape and cartridge packaging, differences between systems |
+| `c64-toolchain/` | KernalKompiler, Kick Assembler and 64tass as subprocesses, BASIC tokenizer and checker, disk, tape and cartridge packaging, differences between systems |
 | `c64-docs/` | Documentation packs (`.ksdoc`): format, search, and the `ksdoc` tool |
 | `c64-i18n/` | Translations of the interface |
 | `c64-ide/` | The application (egui + eframe): editor, panels, asset editors, emulator thread |
