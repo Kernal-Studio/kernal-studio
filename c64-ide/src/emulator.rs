@@ -3193,8 +3193,7 @@ mod tests {
         )
         .unwrap();
         emu.send(Command::Record(Some(sink)));
-        emu.send(Command::Run);
-        std::thread::sleep(Duration::from_millis(200));
+        run_frames(&emu, 10);
         emu.send(Command::Pause);
         emu.send(Command::Record(None));
         rec.join().unwrap();
@@ -3243,6 +3242,19 @@ mod tests {
         assert!(wait(false), "still in the editor");
     }
 
+    /// Run for some frames, not for a duration: a busy computer draws fewer in the same time.
+    fn run_frames(emu: &Emulator, frames: u64) {
+        let start = emu.snapshot().frame_count;
+        emu.send(Command::Run);
+        for _ in 0..1000 {
+            if emu.snapshot().frame_count >= start + frames {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("the emulator does not run");
+    }
+
     #[test]
     fn recording_writes_an_mp4() {
         let path =
@@ -3253,8 +3265,7 @@ mod tests {
         let (rec, sink) =
             crate::video::Recording::start(&path, format, machine, &Timing::PAL).unwrap();
         emu.send(Command::Record(Some(sink)));
-        emu.send(Command::Run);
-        std::thread::sleep(Duration::from_millis(200));
+        run_frames(&emu, 10);
         emu.send(Command::Pause);
         emu.send(Command::Record(None));
         rec.join().unwrap();
