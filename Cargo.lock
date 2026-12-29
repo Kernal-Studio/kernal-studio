@@ -582,7 +582,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "c64-core"
-version = "0.4.1"
+version = "0.5.1"
 dependencies = [
  "c64-i18n",
  "postcard",
@@ -591,14 +591,14 @@ dependencies = [
 
 [[package]]
 name = "c64-debug"
-version = "0.4.1"
+version = "0.5.1"
 dependencies = [
  "c64-i18n",
 ]
 
 [[package]]
 name = "c64-docs"
-version = "0.4.1"
+version = "0.5.1"
 dependencies = [
  "c64-core",
  "c64-debug",
@@ -613,7 +613,7 @@ dependencies = [
 
 [[package]]
 name = "c64-i18n"
-version = "0.4.1"
+version = "0.5.1"
 dependencies = [
  "sys-locale",
  "toml",
@@ -621,7 +621,7 @@ dependencies = [
 
 [[package]]
 name = "c64-ide"
-version = "0.4.1"
+version = "0.5.1"
 dependencies = [
  "c64-core",
  "c64-debug",
@@ -655,7 +655,7 @@ dependencies = [
 
 [[package]]
 name = "c64-tests"
-version = "0.4.1"
+version = "0.5.1"
 dependencies = [
  "c64-core",
  "c64-debug",
@@ -667,7 +667,7 @@ dependencies = [
 
 [[package]]
 name = "c64-toolchain"
-version = "0.4.1"
+version = "0.5.1"
 dependencies = [
  "c64-core",
  "c64-debug",
