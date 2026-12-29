@@ -330,7 +330,10 @@ On macOS, Cmd replaces Ctrl, except in Ctrl+Space and Ctrl+Tab.
 
 ## Systems and requirements
 
-- **Linux**: installation script, or AppImage (a single file, nothing to install).
+- **Linux**: installation script, or AppImage (a single file, nothing to install), which can add itself to
+  the applications menu.
+- **Files** opened from the file manager (Linux) or the command line: programs, disks, tapes and
+  cartridges run in the emulator, sources and assets open in the editor, in their project.
 - **Windows** and **macOS**: packages exist but have not been tried on real machines yet.
 - **ROMs of the machines**: not supplied. Give the location of yours in the settings.
 - **Optional**: Java and Kick Assembler, 64tass or ACME, for the projects that use them; Git, for the

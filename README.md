@@ -42,6 +42,10 @@ chmod +x kernal-studio-*.AppImage
 It runs on Debian 12, Ubuntu 22.04, Fedora, RHEL 9 and later versions. If it does not start on a
 system without FUSE, run it with `--appimage-extract-and-run`.
 
+The first time, it offers to add itself to the applications menu; **File > Settings > Applications
+menu** changes this later. The file manager then offers Kernal Studio for the programs, disks, tapes,
+sources, sprites, fonts, bitmaps and music.
+
 ### Windows
 
 Unpack the `.zip` and run `kernal-studio.exe`. The program is not signed, so Windows shows a

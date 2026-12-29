@@ -162,6 +162,7 @@ vice_carts = "/path/to/test-resources/vice-carts"
 # system_title_bar = true # title bar of the system above the menus (default: title bar of the IDE)
 # hamburger_menu = true   # menus inside the hamburger button of the title bar of the IDE (default: no such button, plain menus)
 # check_updates = true    # look for a newer version at each start (default: only from Help ▸ About Kernal Studio)
+# offer_launcher = false  # the AppImage no longer offers to add itself to the applications menu (written once answered)
 # recent_projects = ["/path/to/MyGame"]
 # Toolbar groups (File ▸ Settings ▸ Appearance ▸ Toolbar): the hidden ones among those
 # shown by default, the shown ones among those hidden by default ("video").

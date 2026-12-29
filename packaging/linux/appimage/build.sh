@@ -20,6 +20,8 @@ install -Dm644 assets/icons/kernal-studio.svg \
     "$app/usr/share/icons/hicolor/scalable/apps/kernal-studio.svg"
 install -Dm644 packaging/linux/kernal-studio.metainfo.xml \
     "$app/usr/share/metainfo/kernal-studio.metainfo.xml"
+install -Dm644 packaging/linux/kernal-studio-mime.xml \
+    "$app/usr/share/mime/packages/kernal-studio.xml"
 # No TryExec: the program is not in the PATH, so desktops would hide the launcher.
 mkdir -p "$app/usr/share/applications"
 sed -e '/^#/d' -e '/^TryExec=/d' -e "\$aX-AppImage-Version=$version" \

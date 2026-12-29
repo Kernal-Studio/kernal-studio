@@ -32,6 +32,15 @@ pub enum Loaded {
     Cartridge(c64_core::Cartridge, String),
 }
 
+/// Is this a program, a disk, a tape or a cartridge, for the emulator?
+pub fn is_program(path: &Path) -> bool {
+    path.extension().is_some_and(|e| {
+        ["prg", "d64", "g64", "t64", "tap", "crt"]
+            .iter()
+            .any(|known| e.eq_ignore_ascii_case(known))
+    })
+}
+
 /// Reads a program file, whose extension gives the format.
 pub fn read(path: &Path) -> Result<Loaded, String> {
     let bytes = std::fs::read(path).map_err(|e| {

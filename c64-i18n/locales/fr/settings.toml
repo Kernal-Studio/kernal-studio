@@ -316,3 +316,17 @@
 "Colors spilling over the pixels beside them, as with a composite video cable; not on the 80-column screen" = "Couleurs débordant sur les pixels voisins, comme avec un câble vidéo composite ; sans effet sur l'écran 80 colonnes"
 "The lines appear once the screen is enlarged to about twice its size, and are clearest in full screen." = "Les lignes apparaissent quand l'écran est agrandi à environ deux fois sa taille ; elles sont les plus nettes en plein écran."
 "Restore the default values" = "Rétablir les valeurs par défaut"
+
+# Applications menu (launcher.rs, its Settings page and the question of the first start, decision 0003)
+"Applications menu" = "Menu des applications"
+"appimage launcher icon desktop shortcut install file types extensions open with" = "appimage lanceur icône bureau raccourci installer types de fichiers extensions ouvrir avec"
+"Add Kernal Studio to the applications menu?" = "Ajouter Kernal Studio au menu des applications ?"
+"The launcher, the icon and the file types follow this AppImage when it is updated or moved." = "Le lanceur, l'icône et les types de fichiers suivent cette AppImage quand elle est mise à jour ou déplacée."
+"This launcher, already there, will be replaced:" = "Ce lanceur, déjà présent, sera remplacé :"
+"Can be changed later in File > Settings > Applications menu." = "Modifiable ensuite dans Fichier > Paramètres > Menu des applications."
+"Kernal Studio is in the applications menu." = "Kernal Studio est dans le menu des applications."
+"Kernal Studio is not in the applications menu." = "Kernal Studio n'est pas dans le menu des applications."
+"The launcher starts another AppImage: {path}" = "Le lanceur démarre une autre AppImage : {path}"
+"Use this AppImage" = "Utiliser cette AppImage"
+"The launcher was not written by this AppImage: {path}" = "Le lanceur n'a pas été écrit par cette AppImage : {path}"
+"The path of the AppImage cannot be written in a launcher: {path}" = "Le chemin de l'AppImage ne peut pas être écrit dans un lanceur : {path}"

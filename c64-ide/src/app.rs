@@ -191,12 +191,16 @@ pub struct IdeApp {
     editor_theme: Theme,
     /// Look applied to the egui visuals.
     applied_ui: Option<crate::theme::Look>,
+    /// Program given at startup, run once no dialog is open.
+    opened_program: Option<PathBuf>,
+    /// Launcher to offer once no other dialog is open.
+    offered_launcher: Option<crate::launcher::Launcher>,
 }
 
 impl IdeApp {
     pub fn new(
         cc: &eframe::CreationContext<'_>,
-        project_path: Option<PathBuf>,
+        path: Option<PathBuf>,
         config_path: PathBuf,
     ) -> Self {
         crate::crt::init(cc.wgpu_render_state.as_ref());
@@ -267,6 +271,8 @@ impl IdeApp {
             crt: Default::default(),
             editor_theme: crate::theme::default_theme(),
             applied_ui: None,
+            offered_launcher: None,
+            opened_program: None,
         };
         app.look = config::read_look(app.emu.config_path());
         // The window was created with this setting (main.rs).
@@ -290,14 +296,23 @@ impl IdeApp {
         app.load_chargen();
         crate::indent::set_tab_width(config::read_tab_width(app.emu.config_path()));
         app.completion.automatic = config::read_completion(app.emu.config_path());
-        // Project from the command line, otherwise the last one opened.
-        let path = project_path.or_else(|| app.recent.first().filter(|p| p.is_dir()).cloned());
+        // Project or file from the command line, otherwise the last project opened.
+        let path = path.or_else(|| app.recent.first().filter(|p| p.is_dir()).cloned());
         if let Some(path) = path {
-            app.open_project(&cc.egui_ctx, &path);
+            let settings = path
+                .parent()
+                .is_some_and(|dir| dir.ends_with(crate::project_dir::DIR));
+            if path.is_file() && !settings {
+                let file = c64_toolchain::system::canonicalize(&path).unwrap_or(path);
+                app.open_argument(&cc.egui_ctx, file);
+            } else {
+                app.open_project(&cc.egui_ctx, &path);
+            }
         }
         if app.project.is_none() {
             app.offer_recovery();
         }
+        app.start_launcher();
         app.apply_video();
         app.apply_sid_model();
         app
@@ -722,6 +737,16 @@ impl eframe::App for IdeApp {
         }
         self.hover_popup(&ctx);
         self.show_hunk_popup(&ctx);
+        if self.dialog.is_none()
+            && let Some(path) = self.opened_program.take()
+        {
+            self.run_program(program_ui::read(&path));
+        }
+        if self.dialog.is_none()
+            && let Some(launcher) = self.offered_launcher.take()
+        {
+            self.dialog = Some(Dialog::AddLauncher(launcher));
+        }
         self.dialogs(&ctx);
         self.title_bar.edges(&ctx);
         for event in std::mem::take(&mut self.git_events) {

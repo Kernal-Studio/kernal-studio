@@ -99,6 +99,30 @@ with the program. Each package has them next to the licence of OpenH264, in
 - `.github/workflows/release.yml` attaches the three packages to the release (decision
   0004).
 
+### Linux: the AppImage in the applications menu
+
+- The AppImage writes its launcher and its icon in `~/.local/share` itself, with the file types (`launcher.rs`), from the
+  template of `packaging/linux`: install.sh is only for a program built from the sources.
+- **Nothing without a yes**: a question at the first start, whatever the answer never asked again
+  (`[ide] offer_launcher = false`), then File > Settings > Applications menu, shown only in an AppImage.
+- The launcher has the key `X-KernalStudio-AppImage`, the path of its AppImage. At each start it is
+  written again if the AppImage was moved (the path no longer exists) or updated
+  (`X-KernalStudio-Version`). A launcher without this key (install.sh, or by hand), or of another
+  AppImage that still exists, is only replaced when asked.
+- `TryExec` is the AppImage: once it is deleted, desktops hide the launcher.
+
+### Linux: file types
+
+- `kernal-studio-mime.xml` declares the types the systems do not know, `MimeType=` of the launcher all
+  those the IDE opens. Both come with install.sh and with the launcher of the AppImage.
+- **No default program is written**: `mimeapps.list` belongs to the user. For a type without a
+  default program, the desktop may take Kernal Studio.
+- **Not `.crt`**: it is also the extension of the security certificates, and a rule strong enough to
+  recognise the cartridges would take the certificates. They open from "Open with" or the IDE.
+- A file given at startup (`IdeApp::open_argument`) opens in its project, the nearest folder above it
+  with a `.c64` folder; its own folder does not become one. A program, a disk, a tape or a cartridge
+  runs in the emulator. Each file starts an IDE: one already open does not receive it.
+
 ## Checked
 
 The AppImage shows its window under Xvfb in containers of Debian 12 and 13, Ubuntu 22.04, 24.04
@@ -115,6 +139,5 @@ on AlmaLinux 10 and Fedora 45.
   builds in a folder with spaces and accents, clickable errors and breakpoints, Git without
   flashing consoles, settings kept after a restart, updating from the About window (decision 0004).
 - Distributions without glibc (Alpine) are not supported. Without FUSE (containers), the
-  AppImage runs with `--appimage-extract-and-run`. It does not add itself to the applications
-  menu.
+  AppImage runs with `--appimage-extract-and-run`.
 - The AppImage script accepts aarch64 on such a machine; not tried.

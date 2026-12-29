@@ -1,6 +1,6 @@
 #!/bin/sh
-# Installs (or uninstalls) Kernal Studio: program, .desktop launcher, icon and
-# AppStream metadata, in the freedesktop locations. Same as
+# Installs (or uninstalls) Kernal Studio: program, .desktop launcher, icon, file
+# types and AppStream metadata, in the freedesktop locations. Same as
 # packaging/linux/install.sh in Wasabi and Cracotte.
 #
 #   packaging/linux/install.sh                    # into ~/.local (no sudo)
@@ -95,11 +95,15 @@ data_dir="$prefix/share"
 desktop_file="$data_dir/applications/kernal-studio.desktop"
 icon_file="$data_dir/icons/hicolor/scalable/apps/kernal-studio.svg"
 metainfo_file="$data_dir/metainfo/kernal-studio.metainfo.xml"
+mime_file="$data_dir/mime/packages/kernal-studio.xml"
 doc_dir="$data_dir/kernal-studio/doc"
 
 # Tells the desktop about the changes; without these tools, it will see them later.
 refresh_caches() {
     [ -z "$destdir" ] || return 0
+    if command -v update-mime-database >/dev/null 2>&1; then
+        update-mime-database "$data_dir/mime" 2>/dev/null || true
+    fi
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database -q "$data_dir/applications" 2>/dev/null || true
     fi
@@ -117,7 +121,7 @@ refresh_caches() {
 }
 
 if [ "$action" = uninstall ]; then
-    for file in "$bin_file" "$desktop_file" "$icon_file" "$metainfo_file"; do
+    for file in "$bin_file" "$desktop_file" "$icon_file" "$metainfo_file" "$mime_file"; do
         if [ -e "$destdir$file" ]; then
             rm -f -- "$destdir$file"
             echo "Removed: $destdir$file"
@@ -147,12 +151,13 @@ fi
 install -Dm755 "$binary" "$destdir$bin_file"
 install -Dm644 "$root_dir/assets/icons/kernal-studio.svg" "$destdir$icon_file"
 install -Dm644 "$packaging_dir/kernal-studio.metainfo.xml" "$destdir$metainfo_file"
+install -Dm644 "$packaging_dir/kernal-studio-mime.xml" "$destdir$mime_file"
 
 # Full path in the launcher: ~/.local/bin is not always in the PATH of the
 # graphical session.
 mkdir -p "$destdir$data_dir/applications"
 sed -e "s|^TryExec=.*|TryExec=$bin_file|" \
-    -e "s|^Exec=kernal-studio\$|Exec=\"$bin_file\"|" \
+    -e "s|^Exec=kernal-studio |Exec=\"$bin_file\" |" \
     "$packaging_dir/kernal-studio.desktop" >"$destdir$desktop_file"
 chmod 644 "$destdir$desktop_file"
 
@@ -175,6 +180,7 @@ echo "  $destdir$bin_file"
 echo "  $destdir$desktop_file"
 echo "  $destdir$icon_file"
 echo "  $destdir$metainfo_file"
+echo "  $destdir$mime_file"
 if [ "$docs_installed" = yes ]; then
     echo "  $destdir$doc_dir ($(ls "$destdir$doc_dir" | wc -l) documentation packs)"
 else
