@@ -1,6 +1,7 @@
 //! Modal dialogs.
 
 use super::*;
+use crate::launcher::{Launcher, State};
 
 pub(super) enum Dialog {
     NewProject {
@@ -37,9 +38,31 @@ pub(super) enum Dialog {
     Unsaved(Guarded),
     /// Work left by a crash.
     Recover(Box<crate::recovery::Found>),
+    /// First start of the AppImage: add it to the applications menu?
+    AddLauncher(Launcher),
 }
 
 impl IdeApp {
+    /// Start of the IDE from an AppImage: its launcher follows it, or is offered once.
+    pub(super) fn start_launcher(&mut self) {
+        let Some(launcher) = Launcher::running() else {
+            return;
+        };
+        match launcher.state() {
+            State::Mine => {
+                if let Err(e) = launcher.follow() {
+                    self.error(e);
+                }
+            }
+            State::OtherAppImage(_) => {}
+            State::Absent | State::Foreign => {
+                if config::read_offer_launcher(self.emu.config_path()) {
+                    self.offered_launcher = Some(launcher);
+                }
+            }
+        }
+    }
+
     pub(super) fn dialogs(&mut self, ctx: &egui::Context) {
         let Some(dialog) = &mut self.dialog else {
             return;
@@ -460,6 +483,51 @@ impl IdeApp {
                     } else {
                         found.delete();
                         self.offer_recovery();
+                    }
+                    return;
+                }
+            }
+            Dialog::AddLauncher(launcher) => {
+                let mut choice = None;
+                let modal = egui::Modal::new(egui::Id::unique("add-launcher")).show(ctx, |ui| {
+                    ui.set_width(440.0);
+                    ui.heading(tr!("Add Kernal Studio to the applications menu?"));
+                    ui.add_space(4.0);
+                    ui.label(tr!(
+                        "The launcher and the icon follow this AppImage when it is updated or moved."
+                    ));
+                    if launcher.state() == State::Foreign {
+                        ui.add_space(4.0);
+                        ui.label(tr!("This launcher, already there, will be replaced:"));
+                        ui.label(RichText::new(launcher.file().display().to_string()).monospace());
+                    }
+                    ui.add_space(4.0);
+                    ui.weak(tr!(
+                        "Can be changed later in File > Settings > Applications menu."
+                    ));
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui.button(tr!("Add")).clicked() {
+                            choice = Some(true);
+                        }
+                        if ui.button(tr!("No")).clicked() {
+                            choice = Some(false);
+                        }
+                    });
+                });
+                if modal.should_close() {
+                    choice = Some(false);
+                }
+                if let Some(add) = choice {
+                    let added = if add { launcher.install() } else { Ok(()) };
+                    self.dialog = None;
+                    let answered = config::stop_offering_launcher(self.emu.config_path());
+                    match added.and(answered) {
+                        Ok(()) if add => {
+                            self.info(tr!("Kernal Studio is in the applications menu."));
+                        }
+                        Ok(()) => {}
+                        Err(e) => self.error(e),
                     }
                     return;
                 }

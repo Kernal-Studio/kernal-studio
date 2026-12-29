@@ -90,6 +90,8 @@ pub struct IdeState {
     pub hamburger_menu: Option<bool>,
     /// Look for a newer version when the IDE starts; absent: false.
     pub check_updates: Option<bool>,
+    /// Offer to add the AppImage to the applications menu; absent: true.
+    pub offer_launcher: Option<bool>,
 }
 
 /// Section `[editor]`: settings of the code editor.
@@ -1560,6 +1562,22 @@ pub fn write_check_updates(path: &Path, on: bool) -> Result<(), String> {
     })
 }
 
+/// May the AppImage offer to add itself to the applications menu (`[ide]
+/// offer_launcher`, yes until the user answers)?
+pub fn read_offer_launcher(path: &Path) -> bool {
+    Config::load(path)
+        .ok()
+        .and_then(|c| c.ide.offer_launcher)
+        .unwrap_or(true)
+}
+
+/// The user answered, or removed the launcher: the question is not asked again.
+pub fn stop_offering_launcher(path: &Path) -> Result<(), String> {
+    edit_ide_table(path, |table| {
+        table.insert("offer_launcher", toml_edit::value(false));
+    })
+}
+
 /// Are the documented zones shown in the memory view (`[ide]
 /// memory_zones`, yes by default)?
 pub fn read_memory_zones(path: &Path) -> bool {
@@ -1957,6 +1975,15 @@ mod tests {
         assert!(!read_check_updates(&path));
         let text = std::fs::read_to_string(&path).unwrap();
         assert_eq!(text, "[ide]\nlanguage = \"fr\" # mine\n");
+    }
+
+    #[test]
+    fn the_launcher_is_offered_until_answered() {
+        let tmp = TempDir::new();
+        let path = tmp.0.join("c64.toml");
+        assert!(read_offer_launcher(&path));
+        stop_offering_launcher(&path).unwrap();
+        assert!(!read_offer_launcher(&path));
     }
 
     #[test]

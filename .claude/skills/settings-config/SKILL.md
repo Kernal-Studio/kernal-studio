@@ -50,7 +50,7 @@ All files are in `c64-ide/src/` unless stated. Read `CLAUDE.md` for the English-
 
 **Locations** (decisions 0003, 0005): without `--config`, `default_path()` = `<user config dir>/c64.toml` if it exists, else `./c64.toml` if it exists (repo development), else the user one (created on first save). `user_config_dir()` = `$XDG_CONFIG_HOME/kernal-studio` or `~/.config/kernal-studio` (relative/empty XDG ignored); Windows `%APPDATA%\kernal-studio`; macOS `~/Library/Application Support/kernal-studio`. `themes/`, `doc/` (`doc_dir`), `test-resources/`, `recovery/` and `crash.log` (decision 0050) always follow `user_config_dir()`, **whichever c64.toml `--config` selects**. `APP_DIR = "kernal-studio"`.
 
-**Tree of pages** (`TREE`, 17 pages): Language; Editor (first shown); Appearance {Interface, Editor theme, Toolbar}; Emulator {Machine, C64 ROMs, C128 ROMs, C16 and Plus/4 ROMs, Keyboard, Joystick}; Tools {Assembler, VICE and tests, Documentation}. A plain `open` shows the last page used; `open_docs`/`open_interface` choose one.
+**Tree of pages** (`TREE`, 18 pages): Language; Editor (first shown); Appearance {Interface, Editor theme, Toolbar}; Emulator {Machine, C64 ROMs, C128 ROMs, C16 and Plus/4 ROMs, Keyboard, Joystick}; Tools {Assembler, VICE and tests, Documentation}; Applications menu (`Page::Launcher`, only in an AppImage, acts at once without Apply, decision 0003). A plain `open` shows the last page used; `open_docs`/`open_interface` choose one.
 
 **Settings window lifecycle** (`SettingsWindow`):
 - `open(path)` (no-op for state if already open, only refocuses): loads every value twice (`values` + `saved`, `language` + `saved_language`, `tab_width` + `saved_tab_width`, ...). Edited fields are plain struct members, compared with their `saved_*` twin.

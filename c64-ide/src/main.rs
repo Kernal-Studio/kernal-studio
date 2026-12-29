@@ -53,6 +53,7 @@ mod indent;
 mod joystick;
 mod keyboard_ui;
 mod keymap;
+mod launcher;
 mod layout;
 mod memory_edit;
 mod memory_zones;

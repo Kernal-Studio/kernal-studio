@@ -10,6 +10,7 @@
 
 use crate::fonts::{Fonts, TextFont};
 use crate::icons::Symbol;
+use crate::launcher::{Launcher, State};
 use c64_i18n::{Lang, tr};
 use std::path::Path;
 use std::sync::mpsc;
@@ -75,6 +76,7 @@ enum Page {
     Assembler,
     ViceTests,
     Docs,
+    Launcher,
 }
 
 /// Tree of the pages: a node and its children.
@@ -98,6 +100,8 @@ const TREE: &[(Page, &[Page])] = &[
         ],
     ),
     (Page::Tools, &[Page::Assembler, Page::ViceTests, Page::Docs]),
+    // Only in an AppImage.
+    (Page::Launcher, &[]),
 ];
 
 impl Page {
@@ -121,6 +125,7 @@ impl Page {
             Page::Assembler => tr!("Assembler"),
             Page::ViceTests => tr!("VICE and tests"),
             Page::Docs => tr!("Documentation"),
+            Page::Launcher => tr!("Applications menu"),
         }
     }
 
@@ -170,6 +175,7 @@ impl Page {
             }
             Page::Tools => tr!("check version java kickass 64tass acme vice"),
             Page::ViceTests => tr!("download test files github"),
+            Page::Launcher => tr!("appimage launcher icon desktop shortcut install"),
             Page::Docs => tr!("help manual pack ksdoc download import font size text"),
             _ => "",
         }
@@ -272,6 +278,10 @@ pub struct SettingsWindow {
     accent_hex: String,
     editor_theme: crate::theme_ui::ThemeEditor,
     docs: crate::docs_ui::DocsPage,
+    /// Launcher of the AppImage, with its state when the window was opened or changed it.
+    launcher: Option<(Launcher, State)>,
+    /// Add (true) or remove the launcher at the end of the frame.
+    change_launcher: Option<bool>,
 }
 
 impl Default for SettingsWindow {
@@ -324,6 +334,8 @@ impl Default for SettingsWindow {
             accent_hex: String::new(),
             editor_theme: crate::theme_ui::ThemeEditor::new(),
             docs: Default::default(),
+            launcher: None,
+            change_launcher: None,
         }
     }
 }
@@ -399,6 +411,10 @@ impl SettingsWindow {
         self.checked.clear();
         self.probe = None;
         self.download_result = None;
+        self.launcher = Launcher::running().map(|l| {
+            let state = l.state();
+            (l, state)
+        });
         self.open = true;
     }
 
@@ -528,6 +544,22 @@ impl SettingsWindow {
 
         let mut saved = None;
         let mut status = downloaded;
+        if let Some(add) = self.change_launcher.take() {
+            status = Some(match self.update_launcher(add, path) {
+                Ok(()) if add => (
+                    tr!("Kernal Studio is in the applications menu.").into(),
+                    false,
+                ),
+                Ok(()) => (
+                    tr!("Kernal Studio is not in the applications menu.").into(),
+                    false,
+                ),
+                Err(e) => {
+                    self.error = Some(e.clone());
+                    (e, true)
+                }
+            });
+        }
         if (actions.apply || actions.ok) && self.changed() {
             match self.save(path) {
                 Ok(s) => {
@@ -756,7 +788,8 @@ impl SettingsWindow {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let mut any = false;
                 for (node, children) in TREE {
-                    if !node.matches(&query) {
+                    let exists = *node != Page::Launcher || self.launcher.is_some();
+                    if !exists || !node.matches(&query) {
                         continue;
                     }
                     any = true;
@@ -890,6 +923,7 @@ impl SettingsWindow {
     fn page(&mut self, ui: &mut Ui, gamepads: &Gamepads) {
         match self.page {
             Page::Language => self.language_page(ui),
+            Page::Launcher => self.launcher_page(ui),
             Page::Editor => {
                 section(
                     ui,
@@ -1280,6 +1314,66 @@ impl SettingsWindow {
                 }
             });
         });
+    }
+
+    fn launcher_page(&mut self, ui: &mut Ui) {
+        section(
+            ui,
+            tr!("Applications menu"),
+            Some(tr!(
+                "The launcher and the icon follow this AppImage when it is updated or moved."
+            )),
+        );
+        let Some((launcher, state)) = &self.launcher else {
+            return;
+        };
+        indented(ui, |ui| {
+            let (text, button) = match state {
+                State::Absent => (
+                    tr!("Kernal Studio is not in the applications menu.").to_owned(),
+                    tr!("Add"),
+                ),
+                State::Mine => (
+                    tr!("Kernal Studio is in the applications menu.").to_owned(),
+                    tr!("Remove"),
+                ),
+                State::OtherAppImage(path) => (
+                    tr!(
+                        "The launcher starts another AppImage: {path}",
+                        path = path.display()
+                    ),
+                    tr!("Use this AppImage"),
+                ),
+                State::Foreign => (
+                    tr!(
+                        "The launcher was not written by this AppImage: {path}",
+                        path = launcher.file().display()
+                    ),
+                    tr!("Replace"),
+                ),
+            };
+            ui.label(text);
+            ui.add_space(4.0);
+            if ui.button(button).clicked() {
+                self.change_launcher = Some(*state != State::Mine);
+            }
+        });
+    }
+
+    /// Done at once, without waiting for Apply.
+    fn update_launcher(&mut self, add: bool, config: &Path) -> Result<(), String> {
+        let Some((launcher, state)) = &mut self.launcher else {
+            return Ok(());
+        };
+        let done = if add {
+            launcher.install()
+        } else {
+            launcher.remove()
+        };
+        *state = launcher.state();
+        done?;
+        self.error = None;
+        config::stop_offering_launcher(config)
     }
 
     fn language_page(&mut self, ui: &mut Ui) {
