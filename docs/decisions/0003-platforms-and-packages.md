@@ -99,6 +99,18 @@ with the program. Each package has them next to the licence of OpenH264, in
 - `.github/workflows/release.yml` attaches the three packages to the release (decision
   0004).
 
+### Linux: the AppImage in the applications menu
+
+- The AppImage writes its launcher and its icon in `~/.local/share` itself (`launcher.rs`), from the
+  template of `packaging/linux`: install.sh is only for a program built from the sources.
+- **Nothing without a yes**: a question at the first start, whatever the answer never asked again
+  (`[ide] offer_launcher = false`), then File > Settings > Applications menu, shown only in an AppImage.
+- The launcher has the key `X-KernalStudio-AppImage`, the path of its AppImage. At each start it is
+  written again if the AppImage was moved (the path no longer exists) or updated
+  (`X-KernalStudio-Version`). A launcher without this key (install.sh, or by hand), or of another
+  AppImage that still exists, is only replaced when asked.
+- `TryExec` is the AppImage: once it is deleted, desktops hide the launcher.
+
 ## Checked
 
 The AppImage shows its window under Xvfb in containers of Debian 12 and 13, Ubuntu 22.04, 24.04
@@ -115,6 +127,5 @@ on AlmaLinux 10 and Fedora 45.
   builds in a folder with spaces and accents, clickable errors and breakpoints, Git without
   flashing consoles, settings kept after a restart, updating from the About window (decision 0004).
 - Distributions without glibc (Alpine) are not supported. Without FUSE (containers), the
-  AppImage runs with `--appimage-extract-and-run`. It does not add itself to the applications
-  menu.
+  AppImage runs with `--appimage-extract-and-run`.
 - The AppImage script accepts aarch64 on such a machine; not tried.

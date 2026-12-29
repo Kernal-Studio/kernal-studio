@@ -191,6 +191,8 @@ pub struct IdeApp {
     editor_theme: Theme,
     /// Look applied to the egui visuals.
     applied_ui: Option<crate::theme::Look>,
+    /// Launcher to offer once no other dialog is open.
+    offered_launcher: Option<crate::launcher::Launcher>,
 }
 
 impl IdeApp {
@@ -267,6 +269,7 @@ impl IdeApp {
             crt: Default::default(),
             editor_theme: crate::theme::default_theme(),
             applied_ui: None,
+            offered_launcher: None,
         };
         app.look = config::read_look(app.emu.config_path());
         // The window was created with this setting (main.rs).
@@ -298,6 +301,7 @@ impl IdeApp {
         if app.project.is_none() {
             app.offer_recovery();
         }
+        app.start_launcher();
         app.apply_video();
         app.apply_sid_model();
         app
@@ -722,6 +726,11 @@ impl eframe::App for IdeApp {
         }
         self.hover_popup(&ctx);
         self.show_hunk_popup(&ctx);
+        if self.dialog.is_none()
+            && let Some(launcher) = self.offered_launcher.take()
+        {
+            self.dialog = Some(Dialog::AddLauncher(launcher));
+        }
         self.dialogs(&ctx);
         self.title_bar.edges(&ctx);
         for event in std::mem::take(&mut self.git_events) {
