@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  File types of Kernal Studio (shared-mime-info), installed in share/mime/packages by
+  install.sh and by the AppImage. Those that systems already know are not here: text/x-basic
+  (.bas) and audio/prs.sid (.sid). Nor is .crt: it is the extension of the security
+  certificates, which would be taken for cartridges.
+-->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-commodore-program">
+    <comment>Commodore program</comment>
+    <comment xml:lang="fr">Programme Commodore</comment>
+    <generic-icon name="application-x-executable"/>
+    <glob pattern="*.prg"/>
+  </mime-type>
+  <mime-type type="application/x-commodore-disk">
+    <comment>Commodore disk image</comment>
+    <comment xml:lang="fr">Image de disquette Commodore</comment>
+    <generic-icon name="package-x-generic"/>
+    <glob pattern="*.d64"/>
+    <glob pattern="*.g64"/>
+  </mime-type>
+  <mime-type type="application/x-commodore-tape">
+    <comment>Commodore tape image</comment>
+    <comment xml:lang="fr">Image de cassette Commodore</comment>
+    <generic-icon name="package-x-generic"/>
+    <glob pattern="*.t64"/>
+    <glob pattern="*.tap"/>
+  </mime-type>
+  <mime-type type="text/x-asm">
+    <comment>Assembly source</comment>
+    <comment xml:lang="fr">Source en assembleur</comment>
+    <sub-class-of type="text/plain"/>
+    <generic-icon name="text-x-script"/>
+    <glob pattern="*.asm"/>
+  </mime-type>
+  <mime-type type="application/x-kernal-studio-sprites">
+    <comment>Kernal Studio sprites</comment>
+    <comment xml:lang="fr">Sprites Kernal Studio</comment>
+    <sub-class-of type="text/plain"/>
+    <generic-icon name="image-x-generic"/>
+    <glob pattern="*.sprites"/>
+  </mime-type>
+  <mime-type type="application/x-kernal-studio-font">
+    <comment>Kernal Studio font</comment>
+    <comment xml:lang="fr">Police Kernal Studio</comment>
+    <sub-class-of type="text/plain"/>
+    <generic-icon name="font-x-generic"/>
+    <glob pattern="*.font"/>
+  </mime-type>
+  <mime-type type="application/x-kernal-studio-bitmap">
+    <comment>Kernal Studio bitmap</comment>
+    <comment xml:lang="fr">Image bitmap Kernal Studio</comment>
+    <sub-class-of type="text/plain"/>
+    <generic-icon name="image-x-generic"/>
+    <glob pattern="*.bitmap"/>
+  </mime-type>
+  <mime-type type="application/x-kernal-studio-music">
+    <comment>Kernal Studio music</comment>
+    <comment xml:lang="fr">Musique Kernal Studio</comment>
+    <sub-class-of type="text/plain"/>
+    <generic-icon name="audio-x-generic"/>
+    <glob pattern="*.music"/>
+  </mime-type>
+</mime-info>

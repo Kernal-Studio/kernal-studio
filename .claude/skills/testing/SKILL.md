@@ -166,7 +166,7 @@ $S stop                           # kills IDE + Xvfb, fails if ~/.config/kernal-
 
 - `packaging/linux/appimage/package.sh [--docs DIR]` (Docker; output `target/package/*.AppImage`),
   `packaging/linux/install.sh` (`--prefix`, `--no-build`, `--docs`, `--uninstall`; packs from
-  `../docs/dist` by default), `.desktop`, `metainfo.xml`; `packaging/macos/package.sh [--docs DIR]` (`.dmg`, +
+  `../docs/dist` by default), `.desktop`, `kernal-studio-mime.xml` (file types, also embedded in the IDE by `launcher.rs`), `metainfo.xml`; `packaging/macos/package.sh [--docs DIR]` (`.dmg`, +
   `Info.plist`, `.icns`); `packaging/windows/package.ps1 [-Docs DIR]` (`.zip`, + `.ico`, `c64-ide/build.rs` sets the
   icon/version). `packaging/make-icons.py` regenerates the icon files.
 - `packaging/notices.py [--target TRIPLE] DIR` (called by the three scripts, and by the CI for the three

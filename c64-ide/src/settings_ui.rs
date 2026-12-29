@@ -175,7 +175,9 @@ impl Page {
             }
             Page::Tools => tr!("check version java kickass 64tass acme vice"),
             Page::ViceTests => tr!("download test files github"),
-            Page::Launcher => tr!("appimage launcher icon desktop shortcut install"),
+            Page::Launcher => tr!(
+                "appimage launcher icon desktop shortcut install file types extensions open with"
+            ),
             Page::Docs => tr!("help manual pack ksdoc download import font size text"),
             _ => "",
         }
@@ -1321,7 +1323,7 @@ impl SettingsWindow {
             ui,
             tr!("Applications menu"),
             Some(tr!(
-                "The launcher and the icon follow this AppImage when it is updated or moved."
+                "The launcher, the icon and the file types follow this AppImage when it is updated or moved."
             )),
         );
         let Some((launcher, state)) = &self.launcher else {

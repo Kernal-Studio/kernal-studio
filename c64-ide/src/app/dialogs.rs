@@ -494,7 +494,7 @@ impl IdeApp {
                     ui.heading(tr!("Add Kernal Studio to the applications menu?"));
                     ui.add_space(4.0);
                     ui.label(tr!(
-                        "The launcher and the icon follow this AppImage when it is updated or moved."
+                        "The launcher, the icon and the file types follow this AppImage when it is updated or moved."
                     ));
                     if launcher.state() == State::Foreign {
                         ui.add_space(4.0);

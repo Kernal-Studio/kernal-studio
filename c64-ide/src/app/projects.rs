@@ -3,6 +3,34 @@
 use super::*;
 
 impl IdeApp {
+    /// Start of the IDE with a file, from the file manager or the command line: opened in
+    /// its project, if it is in one. A program goes to the emulator.
+    pub(super) fn open_argument(&mut self, ctx: &egui::Context, file: PathBuf) {
+        if let Some(root) = Project::root_of(&file) {
+            self.open_project(ctx, &root);
+        }
+        if program_ui::is_program(&file) {
+            self.opened_program = Some(file);
+        } else {
+            self.open_file(&file);
+        }
+    }
+
+    /// Runs a program; the user chooses it in a disk or an archive.
+    pub(super) fn run_program(&mut self, loaded: Result<Loaded, String>) {
+        match loaded {
+            Ok(Loaded::Prg(bytes)) => self.emu.send(Command::RunPrg(bytes)),
+            Ok(Loaded::Tape(tape, name)) => self.emu.send(Command::RunTape(tape, name)),
+            Ok(Loaded::Cartridge(cart, name)) => {
+                self.emu.send(Command::InsertCartridge(Some((cart, name))));
+            }
+            Ok(Loaded::Image(picker)) => {
+                self.dialog = Some(Dialog::PickProgram(Box::new(picker)));
+            }
+            Err(e) => self.error(e),
+        }
+    }
+
     pub(super) fn open_project(&mut self, ctx: &egui::Context, path: &Path) {
         match Project::open(path) {
             Ok(project) => {
