@@ -43,7 +43,8 @@ It runs on Debian 12, Ubuntu 22.04, Fedora, RHEL 9 and later versions. If it doe
 system without FUSE, run it with `--appimage-extract-and-run`.
 
 The first time, it offers to add itself to the applications menu; **File > Settings > Applications
-menu** changes this later.
+menu** changes this later. The file manager then offers Kernal Studio for the programs, disks, tapes,
+sources, sprites, fonts, bitmaps and music.
 
 ### Windows
 

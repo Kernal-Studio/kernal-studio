@@ -1,4 +1,4 @@
-//! Launcher and icon of the AppImage in the applications menu of the user (decision 0003).
+//! Launcher, icon and file types of the AppImage in the applications menu of the user (decision 0003).
 //! `packaging/linux/install.sh` does the same for a program installed from the sources.
 
 use crate::update::Program;
@@ -10,6 +10,7 @@ use std::process::{Command, Stdio};
 
 const TEMPLATE: &str = include_str!("../../packaging/linux/kernal-studio.desktop");
 const ICON: &[u8] = include_bytes!("../../assets/icons/kernal-studio.svg");
+const FILE_TYPES: &[u8] = include_bytes!("../../packaging/linux/kernal-studio-mime.xml");
 /// Keys that only the launchers written here have.
 const APPIMAGE_KEY: &str = "X-KernalStudio-AppImage";
 const VERSION_KEY: &str = "X-KernalStudio-Version";
@@ -59,6 +60,10 @@ impl Launcher {
             .join("icons/hicolor/scalable/apps/kernal-studio.svg")
     }
 
+    fn file_types(&self) -> PathBuf {
+        self.data.join("mime/packages/kernal-studio.xml")
+    }
+
     pub fn state(&self) -> State {
         let text = match std::fs::read(self.file()) {
             Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
@@ -73,21 +78,22 @@ impl Launcher {
         }
     }
 
-    /// Writes the launcher and the icon, whatever was there.
+    /// Writes the launcher, the icon and the file types, whatever was there.
     pub fn install(&self) -> Result<(), String> {
         let entry = self.entry()?;
         write(&self.icon(), ICON)?;
+        write(&self.file_types(), FILE_TYPES)?;
         write(&self.file(), entry.as_bytes())?;
         self.refresh();
         Ok(())
     }
 
-    /// Removes the launcher and the icon, if they were written here.
+    /// Removes the launcher, the icon and the file types, if they were written here.
     pub fn remove(&self) -> Result<(), String> {
         if self.state() != State::Mine {
             return Ok(());
         }
-        for path in [self.file(), self.icon()] {
+        for path in [self.file(), self.icon(), self.file_types()] {
             match std::fs::remove_file(&path) {
                 Err(e) if e.kind() != ErrorKind::NotFound => {
                     return Err(tr!(
@@ -152,6 +158,7 @@ impl Launcher {
     fn refresh(&self) {
         let data = self.data.clone();
         std::thread::spawn(move || {
+            run("update-mime-database", &[], &data.join("mime"));
             run(
                 "update-desktop-database",
                 &["-q"],
@@ -249,10 +256,12 @@ mod tests {
         assert!(text.contains("\nIcon=kernal-studio\n"), "{text}");
         assert!(!text.contains("install.sh"), "{text}");
         assert_eq!(fs::read(launcher.icon()).unwrap(), ICON);
+        assert_eq!(fs::read(launcher.file_types()).unwrap(), FILE_TYPES);
 
         launcher.remove().unwrap();
         assert_eq!(launcher.state(), State::Absent);
         assert!(!launcher.icon().exists());
+        assert!(!launcher.file_types().exists());
     }
 
     #[test]
@@ -298,6 +307,22 @@ mod tests {
         assert_eq!(launcher.state(), State::Mine);
     }
 
+    /// A type missing from the launcher would open nothing.
+    #[test]
+    fn the_launcher_opens_every_file_type() {
+        let entry = value(TEMPLATE, "MimeType").unwrap();
+        let types: Vec<&str> = std::str::from_utf8(FILE_TYPES)
+            .unwrap()
+            .split("<mime-type type=\"")
+            .skip(1)
+            .map(|t| t.split('"').next().unwrap())
+            .collect();
+        assert_eq!(types.len(), 8);
+        for name in types {
+            assert!(entry.split(';').any(|e| e == name), "{name}");
+        }
+    }
+
     #[test]
     fn special_characters_of_the_path_are_escaped() {
         let launcher = Launcher {
@@ -305,13 +330,8 @@ mod tests {
             appimage: r#"/a b/$x "50%" \k.AppImage"#.into(),
         };
         let entry = launcher.entry().unwrap();
-        assert!(
-            entry.contains(concat!(
-                "\nExec=",
-                r#""/a b/\\$x \\"50%%\\" \\\\k.AppImage""#
-            )),
-            "{entry}"
-        );
+        let exec = entry.lines().find(|l| l.starts_with("Exec=")).unwrap();
+        assert_eq!(exec, r#"Exec="/a b/\\$x \\"50%%\\" \\\\k.AppImage" %f"#);
         assert_eq!(
             Path::new(&value(&entry, APPIMAGE_KEY).unwrap()),
             launcher.appimage

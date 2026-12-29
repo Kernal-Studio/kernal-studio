@@ -214,6 +214,47 @@ fn a_file_has_one_tab_and_tabs_go_round() {
 }
 
 #[test]
+fn a_file_given_at_startup_opens_in_its_project() {
+    let tmp = TempDir::new();
+    let root = Ide::with_project(&tmp).root;
+    fs::create_dir(root.join("sub")).unwrap();
+    fs::write(root.join("sub/d.asm"), "\trts\n").unwrap();
+    let ide = Ide::start(&tmp, Some(root.join("sub/d.asm")));
+    assert!(ide.app.project.is_some());
+    assert_eq!(ide.active().as_deref(), Some("d.asm"));
+
+    // Alone: its folder does not become a project.
+    let alone = tmp.0.join("alone.asm");
+    fs::write(&alone, "\trts\n").unwrap();
+    let ide = Ide::start(&tmp, Some(alone));
+    assert!(ide.app.project.is_none());
+    assert_eq!(ide.tabs(), ["alone.asm"]);
+
+    // The settings of a project still open it.
+    let ide = Ide::start(&tmp, Some(root.join(".c64/project.toml")));
+    assert!(ide.app.project.is_some());
+}
+
+#[test]
+fn a_program_given_at_startup_goes_to_the_emulator() {
+    let tmp = TempDir::new();
+    let path = tmp.0.join("game.D64");
+    // The directory (track 18, sector 1) has one PRG, "A", on track 17, sector 0.
+    let mut disk = vec![0; 174_848];
+    let directory = (17 * 21 + 1) * 256;
+    disk[directory + 1] = 0xff;
+    disk[directory + 2..directory + 6].copy_from_slice(&[0x82, 17, 0, 0x41]);
+    disk[directory + 6..directory + 21].fill(0xa0);
+    let program = 16 * 21 * 256;
+    disk[program..program + 5].copy_from_slice(&[0, 4, 1, 8, 0]);
+    fs::write(&path, disk).unwrap();
+    let ide = Ide::start(&tmp, Some(path));
+    assert!(ide.app.project.is_none());
+    assert!(ide.tabs().is_empty());
+    assert!(matches!(ide.app.dialog, Some(Dialog::PickProgram(_))));
+}
+
+#[test]
 fn closing_a_changed_tab_asks_first() {
     let tmp = TempDir::new();
     let mut ide = Ide::with_project(&tmp);

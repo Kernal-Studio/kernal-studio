@@ -385,16 +385,7 @@ impl IdeApp {
             match action {
                 EmuAction::LoadProgram => match self.emu.load_program_dialog() {
                     Some(Ok(Loaded::Prg(bytes))) => self.emu.send(Command::LoadPrg(bytes)),
-                    Some(Ok(Loaded::Tape(tape, name))) => {
-                        self.emu.send(Command::RunTape(tape, name));
-                    }
-                    Some(Ok(Loaded::Cartridge(cart, name))) => {
-                        self.emu.send(Command::InsertCartridge(Some((cart, name))));
-                    }
-                    Some(Ok(Loaded::Image(picker))) => {
-                        self.dialog = Some(Dialog::PickProgram(Box::new(picker)));
-                    }
-                    Some(Err(e)) => self.error(e),
+                    Some(loaded) => self.run_program(loaded),
                     None => {}
                 },
                 EmuAction::InsertDisk => {

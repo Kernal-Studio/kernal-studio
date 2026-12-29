@@ -97,7 +97,7 @@ use std::path::PathBuf;
 
 fn main() -> eframe::Result<()> {
     crash::install(config::crash_log());
-    let mut project_path = None;
+    let mut path = None;
     let mut config_path = config::default_path();
     let mut chosen_config = None;
     let mut args = std::env::args_os().skip(1);
@@ -114,7 +114,7 @@ fn main() -> eframe::Result<()> {
                 }
             }
         } else {
-            project_path = Some(PathBuf::from(arg));
+            path = Some(PathBuf::from(arg));
         }
     }
 
@@ -139,7 +139,7 @@ fn main() -> eframe::Result<()> {
     let result = eframe::run_native(
         "Kernal Studio",
         options,
-        Box::new(move |cc| Ok(Box::new(app::IdeApp::new(cc, project_path, config_path)))),
+        Box::new(move |cc| Ok(Box::new(app::IdeApp::new(cc, path, config_path)))),
     );
     update::restart_if_asked(chosen_config.as_deref());
     result

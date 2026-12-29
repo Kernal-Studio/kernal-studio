@@ -8,9 +8,11 @@ Comment=IDE for Commodore 64, 128, 16 and Plus/4
 Comment[fr]=IDE pour les Commodores 64, 128, 16 et Plus/4
 # install.sh replaces these two lines with the full path of the installed program.
 TryExec=kernal-studio
-Exec=kernal-studio
+Exec=kernal-studio %f
 Icon=kernal-studio
 Terminal=false
+# File types: kernal-studio-mime.xml.
+MimeType=application/x-commodore-program;application/x-commodore-disk;application/x-commodore-tape;application/x-kernal-studio-sprites;application/x-kernal-studio-font;application/x-kernal-studio-bitmap;application/x-kernal-studio-music;text/x-asm;text/x-basic;audio/prs.sid;
 Categories=Development;IDE;
 Keywords=c64;commodore;6502;6510;assembler;kickass;emulator;debugger;
 Keywords[fr]=c64;commodore;6502;6510;assembleur;kickass;émulateur;débogueur;

@@ -101,7 +101,7 @@ with the program. Each package has them next to the licence of OpenH264, in
 
 ### Linux: the AppImage in the applications menu
 
-- The AppImage writes its launcher and its icon in `~/.local/share` itself (`launcher.rs`), from the
+- The AppImage writes its launcher and its icon in `~/.local/share` itself, with the file types (`launcher.rs`), from the
   template of `packaging/linux`: install.sh is only for a program built from the sources.
 - **Nothing without a yes**: a question at the first start, whatever the answer never asked again
   (`[ide] offer_launcher = false`), then File > Settings > Applications menu, shown only in an AppImage.
@@ -110,6 +110,18 @@ with the program. Each package has them next to the licence of OpenH264, in
   (`X-KernalStudio-Version`). A launcher without this key (install.sh, or by hand), or of another
   AppImage that still exists, is only replaced when asked.
 - `TryExec` is the AppImage: once it is deleted, desktops hide the launcher.
+
+### Linux: file types
+
+- `kernal-studio-mime.xml` declares the types the systems do not know, `MimeType=` of the launcher all
+  those the IDE opens. Both come with install.sh and with the launcher of the AppImage.
+- **No default program is written**: `mimeapps.list` belongs to the user. For a type without a
+  default program, the desktop may take Kernal Studio.
+- **Not `.crt`**: it is also the extension of the security certificates, and a rule strong enough to
+  recognise the cartridges would take the certificates. They open from "Open with" or the IDE.
+- A file given at startup (`IdeApp::open_argument`) opens in its project, the nearest folder above it
+  with a `.c64` folder; its own folder does not become one. A program, a disk, a tape or a cartridge
+  runs in the emulator. Each file starts an IDE: one already open does not receive it.
 
 ## Checked
 

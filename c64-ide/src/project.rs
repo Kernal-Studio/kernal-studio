@@ -307,6 +307,14 @@ impl Project {
 
     /// Opens a folder. Without settings, the folder name is the project name
     /// and the files are created when they are first saved.
+    /// The project a file is in: the nearest folder above it with settings.
+    pub fn root_of(file: &Path) -> Option<PathBuf> {
+        file.ancestors()
+            .skip(1)
+            .find(|dir| dir.join(project_dir::DIR).is_dir())
+            .map(Path::to_path_buf)
+    }
+
     pub fn open(path: &Path) -> Result<Self, String> {
         // The path of the project file itself is accepted too.
         let root = if path.is_file() {
