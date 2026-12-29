@@ -163,8 +163,11 @@ pub enum Command {
     /// Plugs a cartridge in (file name shown), or takes it out, then
     /// restarts the C64 and runs it.
     InsertCartridge(Option<(c64_core::Cartridge, String)>),
-    /// Presses the freeze button of the cartridge (Action Replay).
+    /// Presses the freeze button of the cartridge.
     FreezeCartridge,
+    /// Presses its reset button: the C64 restarts, both RAMs keep their
+    /// content.
+    ResetCartridge,
     /// Writes the cartridge, with what was written in its flash, to this CRT
     /// file.
     SaveCartridge(std::path::PathBuf),
@@ -814,7 +817,7 @@ pub struct CartridgeView {
     pub kind: &'static str,
     pub bank: u8,
     pub banks: usize,
-    /// It has a freeze button.
+    /// It has a freeze button, and a reset button.
     pub can_freeze: bool,
     /// Programs write its flash: it can be saved.
     pub writable: bool,
@@ -1984,6 +1987,7 @@ impl Worker {
                 | Command::RunDisk(_)
                 | Command::RunTape(..)
                 | Command::InsertCartridge(_)
+                | Command::ResetCartridge
                 | Command::LoadState(..)
                 | Command::QuickLoad
                 | Command::LoadSlot(_)
@@ -2010,6 +2014,7 @@ impl Worker {
                 | Command::Restart
                 | Command::InsertCartridge(_)
                 | Command::FreezeCartridge
+                | Command::ResetCartridge
                 | Command::LoadState(..)
                 | Command::QuickLoad
                 | Command::LoadSlot(_)
@@ -2352,6 +2357,11 @@ impl Worker {
                 } else {
                     self.message = Some((tr!("This cartridge has no freeze button.").into(), true));
                 }
+            }
+            Command::ResetCartridge => {
+                self.c64.reset();
+                self.start_running(false);
+                self.message = Some((tr!("C64 restarted by the cartridge.").into(), false));
             }
             Command::SaveCartridge(path) => self.message = Some(self.save_cartridge(&path)),
             Command::SaveTape(path) => self.message = Some(self.save_tape(&path)),
@@ -2874,6 +2884,35 @@ mod tests {
     }
 
     #[test]
+    fn a_freezer_is_frozen_then_reset() {
+        // An Action Replay with one bank of zeros.
+        let mut crt = b"C64 CARTRIDGE   ".to_vec();
+        crt.extend([0, 0, 0, 0x40, 1, 0, 0, 1, 0, 1]);
+        crt.resize(0x40, 0);
+        crt.extend(b"CHIP");
+        crt.extend([0, 0, 0x20, 0x10, 0, 0, 0, 0, 0x80, 0, 0x20, 0]);
+        crt.resize(0x40 + 0x2010, 0);
+        let cart = c64_core::Cartridge::from_crt(&crt).unwrap();
+        let emu = Emulator::start(Roms::default(), || {});
+        emu.send(Command::InsertCartridge(Some((cart, "ar.crt".into()))));
+        let wait = |text: &str| {
+            let mut snap = emu.snapshot();
+            while snap.message.as_ref().is_none_or(|m| m.0 != text) {
+                snap = next(&emu, snap.version);
+            }
+            snap
+        };
+        emu.send(Command::FreezeCartridge);
+        assert!(wait("Cartridge frozen.").cart_lines.ultimax());
+        emu.send(Command::Pause);
+        emu.send(Command::ResetCartridge);
+        let snap = wait("C64 restarted by the cartridge.");
+        assert!(snap.running && !snap.idle);
+        assert_eq!(snap.cart_lines, c64_core::CartLines::MODE_8K);
+        assert!(snap.cartridge.is_some_and(|c| c.can_freeze));
+    }
+
+    #[test]
     fn rewind_goes_back_through_the_history() {
         let emu = Emulator::start(Roms::default(), || {});
         // Increments $2000 forever.
@@ -3154,8 +3193,7 @@ mod tests {
         )
         .unwrap();
         emu.send(Command::Record(Some(sink)));
-        emu.send(Command::Run);
-        std::thread::sleep(Duration::from_millis(200));
+        run_frames(&emu, 10);
         emu.send(Command::Pause);
         emu.send(Command::Record(None));
         rec.join().unwrap();
@@ -3204,6 +3242,19 @@ mod tests {
         assert!(wait(false), "still in the editor");
     }
 
+    /// Run for some frames, not for a duration: a busy computer draws fewer in the same time.
+    fn run_frames(emu: &Emulator, frames: u64) {
+        let start = emu.snapshot().frame_count;
+        emu.send(Command::Run);
+        for _ in 0..1000 {
+            if emu.snapshot().frame_count >= start + frames {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("the emulator does not run");
+    }
+
     #[test]
     fn recording_writes_an_mp4() {
         let path =
@@ -3214,8 +3265,7 @@ mod tests {
         let (rec, sink) =
             crate::video::Recording::start(&path, format, machine, &Timing::PAL).unwrap();
         emu.send(Command::Record(Some(sink)));
-        emu.send(Command::Run);
-        std::thread::sleep(Duration::from_millis(200));
+        run_frames(&emu, 10);
         emu.send(Command::Pause);
         emu.send(Command::Record(None));
         rec.join().unwrap();

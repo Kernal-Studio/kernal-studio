@@ -51,13 +51,18 @@ Paths are relative to the repository root (`c64-core/`, `c64-ide/`, `tests/`). P
   `WIND_SPEED` (20x; decision 0018). `TapeKey::FastForward` in the IDE (menu + toolbar). Test helpers `Writer` (short/medium/long pulses = 0x30/0x42/0x56 * 8).
 - `c64-core/src/cartridge.rs` - `Cartridge::from_crt`, `to_crt` (writes it back, erased banks left out),
   `CartType` (Generic 0, ActionReplay 1, SimonsBasic 4, Ocean 5, EpyxFastLoad 10, MagicDesk 19, EasyFlash 32,
-  MagicDesk16 85; `from_crt(id)`, `crt_id`, `name()`, `can_freeze()`, `writable()`), `CartLines` (exrom/game
+  MagicDesk16 85, and the freezers below; `from_crt(id, subtype)`, `crt_id`, `name()`, `can_freeze()`, `writable()`), `CartLines` (exrom/game
   levels, `NONE/MODE_8K/MODE_16K/ULTIMAX`), `CartState` (saved in snapshots: bank, lines, control register, RAM
-  (EasyFlash 256 B, Action Replay 8K), flash state, `disabled`, `nmi`, Epyx `timer`), `Chip` (ROM banks of 8 KB, flash commands `flash_read/flash_write`), `Cartridge::{roml, romh,
+  (EasyFlash 256 B, Action Replay 8K), flash state, `disabled`, `nmi`, `extra`: Epyx capacitor, or bits of a freezer), `Chip` (ROM banks of 8 KB, flash commands `flash_read/flash_write`), `Cartridge::{roml, romh,
   rom_write(romh, ultimax, ..), read_access (CPU reads of ROML and $DE00-$DEFF with side effects), tick (every
-  cycle), freeze, nmi, roml_with_c64_ram (AR mode $22: Memory ORs C64 RAM in), romh_bank, io_read, io_write, reset,
+  cycle), freeze, nmi, roml_with_c64_ram (AR mode $22: Memory ORs C64 RAM in), vic_romh, window_read (what the CPU sees), io_read, io_write, reset,
   state/set_state, lines, banks, kind, modified (flash written)}`. `BANK_SIZE` 0x2000. Unit-test helper `cartridge::tests::crt(kind, exrom,
   game, chips)` builds a CRT in memory (reused by memory.rs, snapshot.rs tests).
+- `c64-core/src/cartridge/freezers.rs` - boards of the freezers other than the Action Replay 5 (KcsPower 2, FinalCartridge3 3,
+  AtomicPower 9, FinalCartridge 13, SuperSnapshot5 20, ActionReplay4 30, ActionReplay3 35, RetroReplay / NordicReplay 36,
+  FreezeFrame 45): `is_freezer_board`, `freezer_io_write` (registers), `freezer_read_access`, `window_shown` / `io_shown` ->
+  `Shown` (what answers in a window), `freezer_freeze`, `freezer_tick` (NMI pulse), `freezer_vic_bank`. Each one is compared with
+  VICE by `tests/tests/freezers.rs` (`boards!` table, random scripts, `C64_TEST_CARTRIDGE_CASES`).
 - `c64-core/src/image.rs` - D64/T64 as lists of PRG: `parse_d64`, `parse_t64`, `write_d64` (new disk with one file), `Image { title, programs }`,
   `Program { name, raw_name, blocks, prg: Result<Vec<u8>,String> }`. Pure parsing, independent of the drive
   (the drive uses `drive::disk::Disk`, a second D64 reader, for GCR).
@@ -191,9 +196,9 @@ loads the program directly and inserts the archive as a tape wound to the next p
 `None` = open bus: the VIC byte). Writes to ROML/ROMH reach `rom_write` in every mode (`ultimax` flag: EasyFlash
 flash only then; Action Replay RAM in any mode, the C64 RAM gets the byte too outside Ultimax). CPU reads of ROML
 and I/O 1 call `read_access` (Epyx capacitor, Simons' BASIC 8K switch, AR register written with the VIC byte);
-`peek` (debugger) does not. `Memory::tick` calls `Cartridge::tick` and passes `romh_bank()` to the VIC in Ultimax.
+`peek` (debugger) does not. `Memory::tick` calls `Cartridge::tick` and passes `vic_romh()` to the VIC in Ultimax.
 `Memory::nmi` includes `Cartridge::nmi` (freeze button: `Memory::freeze_cartridge`, `Command::FreezeCartridge`;
-the freezer releases it with bit 6 of $DE00). Saving: `Command::SaveCartridge(path)` -> `to_crt` (decision 0020). Inserting restarts the C64 (`C64::set_cartridge`, RAM kept) and the
+the freezer releases it with its register, bit 6 of $DE00 on an Action Replay). Reset button: `Command::ResetCartridge`. Saving: `Command::SaveCartridge(path)` -> `to_crt` (decision 0020). Inserting restarts the C64 (`C64::set_cartridge`, RAM kept) and the
 KERNAL boots the "CBM80" signature. `Cartridge::reset` is called from `Memory::reset`.
 
 **Keyboard.** PC side `KeyCapture` (only while the screen widget has focus) turns egui `Event`s into `KeyCommand`s,
@@ -235,12 +240,12 @@ Copy how `MagicDesk` / `MagicDesk16` are done in `c64-core/src/cartridge.rs`.
    (product name, not translated).
 2. `Cartridge::from_crt`: if chips load differently (like Ocean: all chips into `roml`), special-case it in the
    `match (load, size)` block; set `(reset_lines, bank_mask)` in the `match kind` after parsing.
-3. Reads: `roml`/`romh`/`romh_bank` (if bank storage differs); I/O: `io_read` (return `Some` only if the board
+3. Reads: `roml`/`romh`/`vic_romh` (if bank storage differs); I/O: `io_read` (return `Some` only if the board
    drives the bus) and `io_write` (bank register, `state.lines` changes for on/off); `rom_write` for flash/RAM.
 4. Extra mutable state (RAM, registers) goes in `CartState` (it is serialized: adding a field changes the postcard
    layout -> raise `snapshot::VERSION`).
    A cartridge RAM must also be sized in `set_state` (see `ram_len`) and created in `from_crt`.
-5. A freezer: return true from `CartType::can_freeze`, implement `Cartridge::freeze` (NMI + mode), release
+5. A freezer: add it to `cartridge/freezers.rs` and a line to `boards!` in `tests/tests/freezers.rs`; it must return true from `CartType::can_freeze`, implement `Cartridge::freeze` (NMI + mode), release
    `state.nmi` from the register; the Freeze menu item and toolbar button appear by themselves. A board that
    reacts to reads goes in `read_access`; one with a timer in `tick`. A flash that can be saved: `writable`.
 6. Errors: update the text of "cartridge hardware type {id} is not supported (...)" in `from_crt` AND its key in
@@ -338,7 +343,7 @@ Copy the datasette `Save the tape as...` / `TapeKey` path or the cartridge `Take
 - `Region::at` is also used by the UI memory view (`emu_ui.rs`): changing the PLA map changes the CPU panel and the
   "ROM, not editable" display; a test checks every mode against the table (`memory.rs`).
 - The Ocean 16K test case in `from_crt` assumes size 0x80000 =
-  8K mode. `docs/roadmap.md` lists other freezers (Retro Replay, Final Cartridge).
+  8K mode. Decision 0020 lists the freezers left out.
 
 ## Verify
 

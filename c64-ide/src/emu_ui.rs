@@ -1058,7 +1058,7 @@ impl EmuView {
         self.snap.cartridge.is_some()
     }
 
-    /// The cartridge plugged in has a freeze button.
+    /// The cartridge plugged in has a freeze button, and a reset button.
     pub fn can_freeze_cartridge(&self) -> bool {
         self.snap.cartridge.as_ref().is_some_and(|c| c.can_freeze)
     }

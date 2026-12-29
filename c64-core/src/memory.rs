@@ -1035,11 +1035,7 @@ impl Memory {
     /// One clock cycle for the chips.
     fn tick(&mut self) {
         self.clock += 1;
-        let ultimax = self
-            .cartridge
-            .as_deref()
-            .filter(|c| c.lines().ultimax())
-            .map(|c| c.romh_bank());
+        let ultimax = self.cartridge.as_deref().and_then(|c| c.vic_romh());
         let mem = match self.c128.as_deref().filter(|c| !c.mmu.c64_mode()) {
             Some(c) => VicMemory {
                 ram: if c.mmu.vic_bank() == 1 {
@@ -1206,7 +1202,7 @@ impl Memory {
             0xde00..=0xdfff => self
                 .cartridge
                 .as_ref()
-                .and_then(|c| c.io_read(addr))
+                .and_then(|c| c.io_read(addr, self.vic.bus_value()))
                 .unwrap_or_else(|| self.vic.bus_value()),
             _ => self.io_regs[(addr - 0xd000) as usize],
         }
@@ -1480,10 +1476,10 @@ impl Bus for Memory {
         if self.c128_mode().is_some() {
             return value;
         }
-        // Some cartridges react to reads of ROML or of I/O 1 (decision 0020).
+        // Some cartridges react to reads of ROML or of the I/O areas (decision 0020).
         if self.cartridge.is_some() {
             let region = self.region(addr);
-            if region == Region::RomL || (0xde00..=0xdeff).contains(&addr) && region == Region::Io {
+            if region == Region::RomL || (0xde00..=0xdfff).contains(&addr) && region == Region::Io {
                 let bus = self.vic.bus_value();
                 if let Some(c) = &mut self.cartridge {
                     c.read_access(addr, bus);
@@ -1523,11 +1519,16 @@ impl Bus for Memory {
             // RAM receives the byte left by the VIC.
             self.ram[addr as usize] = self.vic.bus_value();
         } else {
-            self.ram[addr as usize] = value;
             // In 8K and 16K modes the C64 RAM gets the byte, and the
-            // cartridge too (Action Replay RAM).
-            if let (Region::RomL | Region::RomH, Some(c)) = (region, &mut self.cartridge) {
-                c.rom_write(region == Region::RomH, false, addr, value);
+            // cartridge too (Action Replay RAM); a board may keep it.
+            let kept = match (region, &mut self.cartridge) {
+                (Region::RomL | Region::RomH, Some(c)) => {
+                    c.rom_write(region == Region::RomH, false, addr, value)
+                }
+                _ => false,
+            };
+            if !kept {
+                self.ram[addr as usize] = value;
             }
         }
     }
@@ -1550,14 +1551,10 @@ impl Bus for Memory {
             Region::Kernal => Self::rom_byte(&self.roms.kernal, (addr - 0xe000) as usize),
             Region::Chargen => Self::rom_byte(&self.roms.chargen, (addr - 0xd000) as usize),
             Region::Io => self.io_read(addr),
-            Region::RomL => self.cartridge.as_ref().map_or(0xff, |c| {
-                if c.roml_with_c64_ram() {
-                    c.roml(addr) | self.ram[addr as usize]
-                } else {
-                    c.roml(addr)
-                }
+            region @ (Region::RomL | Region::RomH) => self.cartridge.as_ref().map_or(0xff, |c| {
+                let behind = self.ram[addr as usize];
+                c.window_read(region == Region::RomH, addr, behind, self.vic.bus_value())
             }),
-            Region::RomH => self.cartridge.as_ref().map_or(0xff, |c| c.romh(addr)),
             Region::Open => self.vic.bus_value(),
         }
     }

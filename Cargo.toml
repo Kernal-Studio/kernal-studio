@@ -4,7 +4,7 @@ members = ["c64-core", "c64-debug", "c64-docs", "c64-i18n", "c64-toolchain", "c6
 
 [workspace.package]
 edition = "2024"
-version = "0.4.0"
+version = "0.5.0"
 license = "MIT"
 
 [workspace.dependencies]
@@ -14,7 +14,7 @@ c64-docs = { path = "c64-docs" }
 c64-i18n = { path = "c64-i18n" }
 c64-toolchain = { path = "c64-toolchain" }
 serde = { version = "1", features = ["derive"] }
-toml = "0.9"
+toml = "1.2"
 
 # The emulation core is optimized even in debug builds: the VIC-II produces
 # 8 pixels per cycle, too slow without optimization (tests and IDE in debug).

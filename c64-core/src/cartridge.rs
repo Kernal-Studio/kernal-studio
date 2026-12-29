@@ -32,7 +32,11 @@
 //! - 4, Simons' BASIC: 16K, a read of $DE00 switches to 8K mode, a write
 //!   back to 16K mode;
 //! - 10, Epyx FastLoad: 8K, on while ROML or $DE00 is read at least every
-//!   512 cycles; its last page at $DF00.
+//!   512 cycles; its last page at $DF00;
+//! - the other freezers (2, 3, 9, 13, 20, 30, 35, 36, 45): module
+//!   [`freezers`].
+
+mod freezers;
 
 use c64_i18n::tr;
 use serde::{Deserialize, Serialize};
@@ -51,6 +55,11 @@ const ACTION_REPLAY_RAM: usize = 0x2000;
 /// ROM off.
 const EPYX_CYCLES: u16 = 512;
 
+/// RAM of the KCS Power Cartridge, at $DF00.
+const KCS_RAM: usize = 0x80;
+/// RAM of the Retro Replay: 4 banks.
+const RETRO_REPLAY_RAM: usize = 0x8000;
+
 /// Hardware type of a CRT file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CartType {
@@ -62,10 +71,22 @@ pub enum CartType {
     ActionReplay,
     SimonsBasic,
     EpyxFastLoad,
+    /// Atomic Power and Nordic Power.
+    AtomicPower,
+    RetroReplay,
+    /// A Retro Replay (subtype 1) with the mode $22 of the Nordic Power.
+    NordicReplay,
+    ActionReplay3,
+    ActionReplay4,
+    FinalCartridge,
+    FinalCartridge3,
+    KcsPower,
+    SuperSnapshot5,
+    FreezeFrame,
 }
 
 impl CartType {
-    fn from_crt(id: u16) -> Option<Self> {
+    fn from_crt(id: u16, subtype: u8) -> Option<Self> {
         match id {
             0 => Some(Self::Generic),
             5 => Some(Self::Ocean),
@@ -75,6 +96,16 @@ impl CartType {
             1 => Some(Self::ActionReplay),
             4 => Some(Self::SimonsBasic),
             10 => Some(Self::EpyxFastLoad),
+            2 => Some(Self::KcsPower),
+            3 => Some(Self::FinalCartridge3),
+            9 => Some(Self::AtomicPower),
+            13 => Some(Self::FinalCartridge),
+            20 => Some(Self::SuperSnapshot5),
+            30 => Some(Self::ActionReplay4),
+            35 => Some(Self::ActionReplay3),
+            36 if subtype == 1 => Some(Self::NordicReplay),
+            36 => Some(Self::RetroReplay),
+            45 => Some(Self::FreezeFrame),
             _ => None,
         }
     }
@@ -90,6 +121,16 @@ impl CartType {
             Self::ActionReplay => "Action Replay",
             Self::SimonsBasic => "Simons' BASIC",
             Self::EpyxFastLoad => "Epyx FastLoad",
+            Self::AtomicPower => "Atomic Power / Nordic Power",
+            Self::RetroReplay => "Retro Replay",
+            Self::NordicReplay => "Nordic Replay",
+            Self::ActionReplay3 => "Action Replay 3",
+            Self::ActionReplay4 => "Action Replay 4",
+            Self::FinalCartridge => "The Final Cartridge",
+            Self::FinalCartridge3 => "The Final Cartridge III",
+            Self::KcsPower => "KCS Power Cartridge",
+            Self::SuperSnapshot5 => "Super Snapshot V5",
+            Self::FreezeFrame => "Freeze Frame",
         }
     }
 
@@ -101,15 +142,44 @@ impl CartType {
             Self::SimonsBasic => 4,
             Self::Ocean => 5,
             Self::EpyxFastLoad => 10,
+            Self::KcsPower => 2,
+            Self::FinalCartridge3 => 3,
+            Self::AtomicPower => 9,
+            Self::FinalCartridge => 13,
+            Self::SuperSnapshot5 => 20,
+            Self::ActionReplay4 => 30,
+            Self::ActionReplay3 => 35,
+            Self::RetroReplay | Self::NordicReplay => 36,
+            Self::FreezeFrame => 45,
             Self::MagicDesk => 19,
             Self::EasyFlash => 32,
             Self::MagicDesk16 => 85,
         }
     }
 
-    /// The board has a freeze button.
+    /// The board has a freeze button (and a reset button).
     pub fn can_freeze(self) -> bool {
-        self == Self::ActionReplay
+        !matches!(
+            self,
+            Self::Generic
+                | Self::Ocean
+                | Self::MagicDesk
+                | Self::EasyFlash
+                | Self::MagicDesk16
+                | Self::SimonsBasic
+                | Self::EpyxFastLoad
+        )
+    }
+
+    /// Size of the RAM of the board.
+    fn ram_size(self) -> usize {
+        match self {
+            Self::EasyFlash => EASYFLASH_RAM,
+            Self::ActionReplay | Self::AtomicPower | Self::SuperSnapshot5 => ACTION_REPLAY_RAM,
+            Self::RetroReplay | Self::NordicReplay => RETRO_REPLAY_RAM,
+            Self::KcsPower => KCS_RAM,
+            _ => 0,
+        }
     }
 
     /// Programs can write its ROM (flash), which can then be saved.
@@ -182,19 +252,19 @@ struct FlashState {
 pub struct CartState {
     pub bank: u8,
     pub lines: CartLines,
-    /// EasyFlash: control register $DE02. Action Replay: its register.
+    /// EasyFlash: control register $DE02. Freezers: their register.
     control: u8,
-    /// EasyFlash: RAM at $DF00; Action Replay: its 8K (empty for the other
-    /// types).
+    /// RAM of the board (empty for the types that have none).
     ram: Vec<u8>,
     /// EasyFlash: command state of the ROML and ROMH chips.
     flash: [FlashState; 2],
-    /// Action Replay: switched off by its register until the next reset.
+    /// Freezers: register switched off until the next reset or freeze.
     disabled: bool,
     /// Freeze button pressed: NMI held low until the freezer releases it.
     nmi: bool,
-    /// Epyx FastLoad: cycles before the ROM goes off.
-    timer: u16,
+    /// Epyx FastLoad: cycles before the ROM goes off. Some freezers: cycles
+    /// before NMI is released. Retro Replay: its second register.
+    extra: u16,
 }
 
 /// One chip (or the set of ROMs of one window), bank after bank.
@@ -359,11 +429,18 @@ impl Cartridge {
         // Some files declare $20: the CHIP packets still start at $40.
         let header_len = (be32(&bytes[0x10..]) as usize).max(0x40);
         let id = be16(&bytes[0x16..]);
-        let kind = CartType::from_crt(id).ok_or_else(|| {
+        // The subtype came with version 1.1 of the format.
+        let subtype = if be16(&bytes[0x14..]) >= 0x101 {
+            bytes[0x1a]
+        } else {
+            0
+        };
+        let kind = CartType::from_crt(id, subtype).ok_or_else(|| {
             tr!(
-                "cartridge type {id} is not supported (supported types: generic, Action \
-                 Replay, Simons' BASIC, Ocean, Epyx FastLoad, Magic Desk, EasyFlash, Magic \
-                 Desk 16K)",
+                "cartridge type {id} is not supported (supported types: generic, Ocean, Magic \
+                 Desk, EasyFlash, Simons' BASIC, Epyx FastLoad and the freezers Action Replay, \
+                 Retro Replay, Nordic and Atomic Power, Final Cartridge I and III, KCS Power, \
+                 Super Snapshot V5, Freeze Frame)",
                 id = id
             )
         })?;
@@ -457,6 +534,14 @@ impl Cartridge {
             CartType::ActionReplay => (CartLines::MODE_8K, 0x03),
             CartType::SimonsBasic => (CartLines::MODE_16K, 0),
             CartType::EpyxFastLoad => (CartLines::MODE_8K, 0),
+            CartType::AtomicPower | CartType::ActionReplay4 => (CartLines::MODE_8K, 0x03),
+            CartType::ActionReplay3 => (CartLines::MODE_8K, 0x01),
+            CartType::RetroReplay | CartType::NordicReplay => (CartLines::MODE_8K, 0x07),
+            CartType::FreezeFrame => (CartLines::MODE_8K, 0),
+            CartType::FinalCartridge | CartType::KcsPower => (CartLines::MODE_16K, 0),
+            // 16 banks on the later boards of 256K.
+            CartType::FinalCartridge3 => (CartLines::MODE_16K, mask_for(last_bank.max(3)) & 0x0f),
+            CartType::SuperSnapshot5 => (CartLines::ULTIMAX, mask_for(last_bank.max(3)) & 0x07),
         };
         let mut cart = Self {
             kind,
@@ -470,11 +555,7 @@ impl Cartridge {
             state: CartState::default(),
         };
         // Not cleared at reset: the RAM keeps what it held.
-        match kind {
-            CartType::EasyFlash => cart.state.ram = vec![0; EASYFLASH_RAM],
-            CartType::ActionReplay => cart.state.ram = vec![0; ACTION_REPLAY_RAM],
-            _ => {}
-        }
+        cart.state.ram = vec![0; kind.ram_size()];
         cart.reset();
         Ok(cart)
     }
@@ -539,7 +620,11 @@ impl Cartridge {
         self.state.flash = Default::default();
         self.state.disabled = false;
         self.state.nmi = false;
-        self.state.timer = EPYX_CYCLES;
+        if self.is_freezer_board() {
+            self.freezer_reset();
+        } else {
+            self.state.extra = EPYX_CYCLES;
+        }
     }
 
     /// NMI line pulled low by the cartridge (freeze).
@@ -553,6 +638,9 @@ impl Cartridge {
         if !self.kind.can_freeze() {
             return false;
         }
+        if self.is_freezer_board() {
+            return self.freezer_freeze();
+        }
         self.state.disabled = false;
         self.state.nmi = true;
         self.state.control = 0x23;
@@ -561,26 +649,30 @@ impl Cartridge {
         true
     }
 
-    /// One clock cycle: the capacitor of the Epyx FastLoad charges.
+    /// One clock cycle: the capacitor of the Epyx FastLoad charges, a freeze
+    /// button is released.
     pub fn tick(&mut self) {
-        if self.kind == CartType::EpyxFastLoad && self.state.timer > 0 {
-            self.state.timer -= 1;
-            if self.state.timer == 0 {
+        if self.is_freezer_board() {
+            self.freezer_tick();
+        }
+        if self.kind == CartType::EpyxFastLoad && self.state.extra > 0 {
+            self.state.extra -= 1;
+            if self.state.extra == 0 {
                 self.state.lines = CartLines::NONE;
             }
         }
     }
 
-    /// A CPU read of ROML or of $DE00-$DEFF (`vic_byte`: what the VIC-II
+    /// A CPU read of ROML or of $DE00-$DFFF (`vic_byte`: what the VIC-II
     /// left on the bus), for the boards that react to reads. The value read
     /// comes from [`Self::roml`] or [`Self::io_read`].
     pub fn read_access(&mut self, addr: u16, vic_byte: u8) {
         let io1 = (0xde00..=0xdeff).contains(&addr);
         match self.kind {
-            CartType::EpyxFastLoad => {
+            CartType::EpyxFastLoad if addr < 0xdf00 => {
                 // Discharges the capacitor: the ROM is on again.
                 self.state.lines = CartLines::MODE_8K;
-                self.state.timer = EPYX_CYCLES;
+                self.state.extra = EPYX_CYCLES;
             }
             CartType::SimonsBasic if io1 => self.state.lines = CartLines::MODE_8K,
             // R/W is not decoded: a read writes the register with the
@@ -588,6 +680,7 @@ impl Cartridge {
             CartType::ActionReplay if io1 && !self.state.disabled => {
                 self.action_replay_register(vic_byte)
             }
+            _ if self.is_freezer_board() => self.freezer_read_access(addr, vic_byte),
             _ => {}
         }
     }
@@ -618,11 +711,9 @@ impl Cartridge {
 
     /// Action Replay in mode $22: its RAM is at ROML but EXROM stays high,
     /// so the C64 RAM drives the bus too. Both chips fight: a bit at 1 from
-    /// either one wins (`Memory` ORs the two bytes).
-    pub fn roml_with_c64_ram(&self) -> bool {
-        self.kind == CartType::ActionReplay
-            && !self.state.disabled
-            && self.state.control & 0x23 == 0x22
+    /// either one wins.
+    fn roml_with_c64_ram(&self) -> bool {
+        self.kind == CartType::ActionReplay && self.state.control & 0x23 == 0x22
     }
 
     fn action_replay_ram_on(&self) -> bool {
@@ -634,10 +725,11 @@ impl Cartridge {
     pub fn to_crt(&self) -> Vec<u8> {
         let mut out = SIGNATURE.to_vec();
         out.extend(0x40u32.to_be_bytes());
-        out.extend([1, 0]);
+        let subtype = u8::from(self.kind == CartType::NordicReplay);
+        out.extend([1, subtype]);
         out.extend(self.kind.crt_id().to_be_bytes());
         out.extend(self.header_lines);
-        out.extend([0; 6]);
+        out.extend([subtype, 0, 0, 0, 0, 0]);
         let mut name = [0u8; 32];
         let len = self.name.len().min(32);
         name[..len].copy_from_slice(&self.name.as_bytes()[..len]);
@@ -663,6 +755,23 @@ impl Cartridge {
             }
         }
         out
+    }
+
+    /// What the CPU reads in the ROML or ROMH window. `c64_ram`: the byte of
+    /// the C64 behind it; `vic_byte`: what the VIC-II left on the bus, read
+    /// where the board does not answer.
+    pub fn window_read(&self, romh: bool, addr: u16, c64_ram: u8, vic_byte: u8) -> u8 {
+        if self.is_freezer_board() {
+            return match self.window_shown(romh) {
+                freezers::Shown::C64 => c64_ram,
+                shown => self.shown_byte(shown, addr).unwrap_or(vic_byte),
+            };
+        }
+        match romh {
+            true => self.romh(addr),
+            false if self.roml_with_c64_ram() => self.roml(addr) | c64_ram,
+            false => self.roml(addr),
+        }
     }
 
     /// Read of ROML (`addr`: any address of the window).
@@ -699,8 +808,10 @@ impl Cartridge {
     /// Write in the ROML or ROMH window, in any mode (`ultimax`: the C64
     /// RAM is not behind it). EasyFlash writes its flash in Ultimax mode;
     /// the Action Replay writes its RAM at ROML when it is on.
-    pub fn rom_write(&mut self, romh: bool, ultimax: bool, addr: u16, value: u8) {
+    /// Returns true if the board keeps the byte from the C64 RAM.
+    pub fn rom_write(&mut self, romh: bool, ultimax: bool, addr: u16, value: u8) -> bool {
         match self.kind {
+            _ if self.is_freezer_board() => return self.freezer_rom_write(romh, addr, value),
             CartType::EasyFlash if ultimax => {
                 let at = self.flash_addr(addr);
                 let (chip, state) = if romh {
@@ -717,21 +828,30 @@ impl Cartridge {
             }
             _ => {}
         }
+        false
     }
 
-    /// The selected ROMH bank (8 KB), as the VIC-II sees it in Ultimax mode.
-    pub fn romh_bank(&self) -> &[u8] {
+    /// The ROMH bank (8 KB) the VIC-II sees in Ultimax mode; `None` when it
+    /// sees the C64.
+    pub fn vic_romh(&self) -> Option<&[u8]> {
         const EMPTY: [u8; BANK_SIZE] = [0xff; BANK_SIZE];
+        if self.is_freezer_board() {
+            return self.freezer_vic_bank();
+        }
+        if !self.state.lines.ultimax() {
+            return None;
+        }
         let chip = match self.kind {
             CartType::Ocean | CartType::ActionReplay => &self.roml,
             _ => &self.romh,
         };
-        chip.bank(self.state.bank).unwrap_or(&EMPTY[..])
+        Some(chip.bank(self.state.bank).unwrap_or(&EMPTY[..]))
     }
 
     /// Read of I/O 1 or 2 ($DE00-$DFFF): `None` when the cartridge does not
-    /// drive the bus (the C64 then reads what the VIC-II left there).
-    pub fn io_read(&self, addr: u16) -> Option<u8> {
+    /// drive the bus (the C64 then reads `vic_byte`, what the VIC-II left
+    /// there).
+    pub fn io_read(&self, addr: u16, vic_byte: u8) -> Option<u8> {
         let page = 0x1f00 | (addr & 0xff);
         match self.kind {
             CartType::EasyFlash if addr >= 0xdf00 => {
@@ -747,6 +867,7 @@ impl Cartridge {
                     self.roml.byte(self.state.bank, page)
                 })
             }
+            _ if self.is_freezer_board() => self.freezer_io_read(addr, vic_byte),
             // The bank and control registers are write-only.
             _ => None,
         }
@@ -754,6 +875,9 @@ impl Cartridge {
 
     /// Write in I/O 1 or 2 ($DE00-$DFFF).
     pub fn io_write(&mut self, addr: u16, value: u8) {
+        if self.is_freezer_board() {
+            return self.freezer_io_write(addr, value);
+        }
         if addr >= 0xdf00 {
             if self.kind == CartType::EasyFlash {
                 self.state.ram[addr as usize & (EASYFLASH_RAM - 1)] = value;
@@ -770,7 +894,6 @@ impl Cartridge {
             }
         };
         match self.kind {
-            CartType::Generic | CartType::EpyxFastLoad => {}
             CartType::SimonsBasic => self.state.lines = CartLines::MODE_16K,
             CartType::ActionReplay => {
                 if !self.state.disabled {
@@ -801,6 +924,7 @@ impl Cartridge {
                     game: !game_low,
                 };
             }
+            _ => {}
         }
     }
 }
@@ -933,8 +1057,8 @@ pub(crate) mod tests {
             assert_eq!(c.lines(), lines, "$DE02 = {control:02X}");
         }
         c.io_write(0xdf42, 0x99);
-        assert_eq!(c.io_read(0xdf42), Some(0x99));
-        assert_eq!(c.io_read(0xde00), None);
+        assert_eq!(c.io_read(0xdf42, 0), Some(0x99));
+        assert_eq!(c.io_read(0xde00, 0), None);
         // Banks past the file: erased flash.
         c.io_write(0xde00, 63);
         assert_eq!(c.roml(0x8000), 0xff);
@@ -984,8 +1108,8 @@ pub(crate) mod tests {
         let ok = crt(0, 0, 1, &[(0, 0x8000, bank(1))]);
         assert!(Cartridge::from_crt(&ok[..ok.len() - 10]).is_err());
         let mut other = ok.clone();
-        other[0x17] = 2; // KCS Power Cartridge
-        assert!(Cartridge::from_crt(&other).unwrap_err().contains('2'));
+        other[0x17] = 6; // Expert Cartridge
+        assert!(Cartridge::from_crt(&other).unwrap_err().contains('6'));
         assert!(Cartridge::from_crt(&crt(0, 0, 1, &[])).is_err());
     }
 
@@ -998,7 +1122,7 @@ pub(crate) mod tests {
         assert_eq!((c.roml(0x8000), c.romh(0xa000)), (1, 2));
         c.read_access(0xde00, 0);
         assert_eq!(c.lines(), CartLines::MODE_8K);
-        assert_eq!(c.io_read(0xde00), None);
+        assert_eq!(c.io_read(0xde00, 0), None);
         c.io_write(0xde00, 0);
         assert_eq!(c.lines(), CartLines::MODE_16K);
         c.read_access(0xde42, 0);
@@ -1024,7 +1148,7 @@ pub(crate) mod tests {
         c.tick();
         assert_eq!(c.lines(), CartLines::NONE);
         // The last page stays visible at $DF00; a read of I/O 1 turns it on.
-        assert_eq!(c.io_read(0xdf05), Some(0x55));
+        assert_eq!(c.io_read(0xdf05, 0), Some(0x55));
         c.read_access(0xde00, 0);
         assert_eq!(c.lines(), CartLines::MODE_8K);
     }
@@ -1043,14 +1167,14 @@ pub(crate) mod tests {
         c.io_write(0xde00, 0x11);
         assert_eq!(c.lines(), CartLines::MODE_16K);
         assert_eq!((c.roml(0x8000), c.romh(0xa000)), (0x12, 0x12));
-        assert_eq!(c.io_read(0xdf00), Some(0x12));
+        assert_eq!(c.io_read(0xdf00, 0), Some(0x12));
         // RAM at ROML and $DF00, written through both.
         c.io_write(0xde00, 0x20);
         c.rom_write(false, false, 0x8010, 0xab);
         c.io_write(0xdf20, 0xcd);
         assert_eq!(c.roml(0x8010), 0xab);
         assert_eq!(c.roml(0x9f20), 0xcd);
-        assert_eq!(c.io_read(0xdf10), Some(0));
+        assert_eq!(c.io_read(0xdf10, 0), Some(0));
         // Mode $22: RAM with both lines released, in conflict with the C64
         // RAM at ROML.
         assert!(!c.roml_with_c64_ram());
@@ -1066,7 +1190,7 @@ pub(crate) mod tests {
         c.io_write(0xde00, 0x06);
         c.io_write(0xde00, 0x00);
         assert_eq!(c.lines(), CartLines::NONE);
-        assert_eq!(c.io_read(0xdf00), None);
+        assert_eq!(c.io_read(0xdf00, 0), None);
         c.reset();
         assert_eq!(c.lines(), CartLines::MODE_8K);
         // The RAM is kept across a reset.
@@ -1083,7 +1207,7 @@ pub(crate) mod tests {
         assert!(c.nmi());
         assert!(c.lines().ultimax());
         assert_eq!(c.romh(0xfffa), 0x10);
-        assert_eq!(c.romh_bank()[0], 0x10);
+        assert_eq!(c.vic_romh().unwrap()[0], 0x10);
         // The freezer ends the freeze with bit 6.
         c.io_write(0xde00, 0x40);
         assert!(!c.nmi());

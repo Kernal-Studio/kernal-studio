@@ -3,6 +3,7 @@
 //! Paths to external files (ROMs, Dormann binary) come from `c64.toml` at the
 //! workspace root, or from environment variables.
 
+pub mod cart_probe;
 pub mod open_roms;
 pub mod programs;
 pub mod trace;

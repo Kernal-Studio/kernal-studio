@@ -155,6 +155,10 @@ static SVG_FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/icons/cartridge-freeze-accent.svg"),
     ),
     (
+        "cartridge-reset-accent",
+        include_bytes!("../../assets/icons/cartridge-reset-accent.svg"),
+    ),
+    (
         "cartridge-save-accent",
         include_bytes!("../../assets/icons/cartridge-save-accent.svg"),
     ),
@@ -487,7 +491,12 @@ static SVG_FILES: &[(&str, &[u8])] = &[
 
 /// Renders an SVG at `size` × `size` pixels, as straight (not premultiplied) RGBA.
 fn rasterise(svg: &[u8], size: u32) -> Option<Vec<u8>> {
-    let tree = resvg::usvg::Tree::from_data(svg, &resvg::usvg::Options::default()).ok()?;
+    let tree = resvg::usvg::Tree::from_data(
+        svg,
+        &resvg::usvg::Options::default(),
+        &resvg::usvg::Resolvers::default(),
+    )
+    .ok()?;
     let mut pixmap = resvg::tiny_skia::Pixmap::new(size, size)?;
     let svg_size = tree.size();
     let scale = size as f32 / svg_size.width().max(svg_size.height());
@@ -550,6 +559,7 @@ pub enum Icon {
     CartridgeInsert,
     CartridgeRemove,
     CartridgeFreeze,
+    CartridgeReset,
     CartridgeSave,
 }
 
@@ -615,6 +625,7 @@ fn toolbar_icon(icon: Icon) -> (&'static str, Kind) {
         Icon::CartridgeInsert => ("cartridge", Kind::Split("cartridge-insert-accent")),
         Icon::CartridgeRemove => ("cartridge", Kind::Split("cartridge-remove-accent")),
         Icon::CartridgeFreeze => ("cartridge", Kind::Split("cartridge-freeze-accent")),
+        Icon::CartridgeReset => ("cartridge", Kind::Split("cartridge-reset-accent")),
         Icon::CartridgeSave => ("cartridge", Kind::Split("cartridge-save-accent")),
     }
 }
@@ -1245,8 +1256,12 @@ mod tests {
     #[test]
     fn icons_are_valid_and_fit_in_their_view_box() {
         for (name, svg) in SVG_FILES {
-            let tree = resvg::usvg::Tree::from_data(svg, &resvg::usvg::Options::default())
-                .unwrap_or_else(|err| panic!("{name}.svg: {err}"));
+            let tree = resvg::usvg::Tree::from_data(
+                svg,
+                &resvg::usvg::Options::default(),
+                &resvg::usvg::Resolvers::default(),
+            )
+            .unwrap_or_else(|err| panic!("{name}.svg: {err}"));
             let rgba = rasterise(svg, 18).unwrap();
             assert!(rgba.chunks(4).any(|p| p[3] > 0), "{name}.svg is empty");
             let b = tree.root().abs_stroke_bounding_box().expect(name);

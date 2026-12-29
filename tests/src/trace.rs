@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 
 use c64_core::{C64, Timing, VideoStandard};
 
-use crate::vice_monitor::{MAX_STEPS, Monitor, Regs, launch};
+use crate::vice_monitor::{MAX_STEPS, Monitor, Regs, launch, launch_with};
 
 /// Registers of our emulator, in the VICE format.
 pub fn our_regs(c64: &C64) -> Regs {
@@ -375,6 +375,63 @@ impl Session {
         sid: c64_core::sid::SidModel,
     ) -> Result<Self, String> {
         three_tries(|| Self::start_machine_once(vice_bin, standard, new_vic, sid))
+    }
+
+    /// [`Session::start`] with this CRT file plugged in on both sides, and
+    /// its RAM cleared. VICE presses the freeze button each time its CPU
+    /// comes to `freeze`, once checkpoint 1 is enabled.
+    pub fn start_cartridge(
+        vice_bin: &std::path::Path,
+        crt: &[u8],
+        freeze: u16,
+    ) -> Result<Self, String> {
+        three_tries(|| Self::start_cartridge_once(vice_bin, crt, freeze))
+    }
+
+    fn start_cartridge_once(
+        vice_bin: &std::path::Path,
+        crt: &[u8],
+        freeze: u16,
+    ) -> Result<Self, String> {
+        let Some(mut c64) = crate::boot_c64() else {
+            return Err("ROMs not configured in c64.toml".into());
+        };
+        let roms = crate::load_config().roms;
+        let wav = throwaway_wav()?;
+        let file = wav.with_extension("crt");
+        std::fs::write(&file, crt).map_err(|e| format!("{}: {e}", file.display()))?;
+        let mut cmd = std::process::Command::new(vice_bin);
+        cmd.args(["-default", "-console", "-model", "c64", "-drive8type", "0"])
+            .args(["-warp", "-sound", "-sounddev", "dummy"])
+            .args(["-raminitstartvalue", "0", "-raminitvalueinvert", "0"])
+            .args(["-raminitpatterninvert", "0", "-raminitstartrandom", "0"])
+            .args(["-raminitrandomchance", "0"]);
+        for (option, rom) in [
+            ("-kernal", &roms.kernal),
+            ("-basic", &roms.basic),
+            ("-chargen", &roms.chargen),
+        ] {
+            cmd.arg(option).arg(rom.as_deref().expect("booted with it"));
+        }
+        cmd.arg("-cartcrt").arg(&file);
+        let commands = format!("trace exec {freeze:04x}\ncommand 1 \"cartfreeze\"\ndisable 1\n");
+        let started = launch_with(&cmd, &commands);
+        // Read before the monitor answers.
+        let _ = std::fs::remove_file(&file);
+        let (child, mut vice) = started?;
+        let mut guard = ChildGuard(Some(child));
+        c64.set_cartridge(Some(c64_core::Cartridge::from_crt(crt)?));
+        let vice_start = vice.registers()?;
+        let our_start = our_regs(&c64);
+        Ok(Self {
+            child: guard.0.take().unwrap(),
+            wav,
+            vice,
+            c64,
+            vice_start,
+            our_start,
+            catch_up: false,
+        })
     }
 
     fn start_machine_once(
