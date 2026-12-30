@@ -5,7 +5,7 @@ What Kernal Studio does not do yet. Nothing here is promised or dated. What it d
 
 ## Distribution
 
-- Try the Windows and macOS packages on real machines (decision 0003).
+- Try the Windows package on a real machine (decision 0003).
 
 ## Real hardware
 
