@@ -129,12 +129,15 @@ The AppImage shows its window under Xvfb in containers of Debian 12 and 13, Ubun
 and 26.04, AlmaLinux 9, Fedora 45, openSUSE Tumbleweed and Arch Linux, and starts under Wayland
 on AlmaLinux 10 and Fedora 45.
 
+The application runs well on a real Mac (reported in December 2026, without the detail of each point
+listed below for Windows).
+
 ## Limits
 
 - `wayland-protocols-plasma`, brought by winit on Linux, is published under the MIT licence, but the
   protocol file winit uses in it (`blur.xml`) is under the LGPL 2.1 or later. The AppImage has this file
   and the text of the LGPL in `RustCrates.txt`.
-- The Windows and macOS packages have not been tried on real machines. To check there: start
+- The Windows package has not been tried on a real machine. To check there: start
   from the desktop, display, sound, gamepads, file dialogs, trash, AZERTY keyboard and fire key,
   builds in a folder with spaces and accents, clickable errors and breakpoints, Git without
   flashing consoles, settings kept after a restart, updating from the About window (decision 0004).

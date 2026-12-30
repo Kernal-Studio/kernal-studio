@@ -178,7 +178,7 @@ $S stop                           # kills IDE + Xvfb, fails if ~/.config/kernal-
   it, or add the text to `appimage/licenses/<package>/`. New `RUNTIME_VERSION`: new `appimage/licenses/runtime-<version>/`.
 - `.github/workflows/release.yml`: on `master`, builds the three packages (without `--docs`: no documentation
   pack inside), then makes the tag and the GitHub release; run by hand it only keeps the artifacts.
-  Publishing a version: skill `release`. The Windows and macOS packages were never tried on real machines.
+  Publishing a version: skill `release`. The Windows package was never tried on a real machine.
   Version (decision 0004): `[workspace.package] version` in the root `Cargo.toml`; `c64-ide/build.rs`
   sets `KERNAL_STUDIO_COMMIT` and `KERNAL_STUDIO_RELEASE` (tag from `KERNAL_STUDIO_TAG`, GitHub's
   `GITHUB_REF_*`, or `git describe`; the AppImage container has no Git, `package.sh` passes them with
